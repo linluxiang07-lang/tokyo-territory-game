@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>東京23区陣取り合戦</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: sans-serif;
+  background: #f3f5f8;
+  color: #222;
+  padding-bottom: 75px;
+}
+header {
+  background: #18243a;
+  color: white;
+  padding: 18px;
+  font-size: 20px;
+  font-weight: bold;
+}
+main { padding: 18px; max-width: 700px; margin: auto; }
+h2 { margin-top: 5px; }
+.panel {
+  background: white;
+  padding: 18px;
+  border-radius: 14px;
+  margin: 14px 0;
+  box-shadow: 0 2px 8px #0000000d;
+}
+.muted { color: #777; font-size: 14px; }
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+  background: white;
+  border-top: 1px solid #ddd;
+  padding: 8px 2px;
+  z-index: 10;
+}
+nav button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: #666;
+  font-size: 12px;
+  padding: 8px 2px;
+}
+nav button.active { color: #1769d2; font-weight: bold; }
+nav span { display: block; font-size: 20px; margin-bottom: 3px; }
+.team { border-left: 6px solid; }
+.red { border-color: #e34b4b; }
+.blue { border-color: #397de0; }
+.green { border-color: #2da66b; }
+button.action {
+  border: 0;
+  border-radius: 9px;
+  background: #1769d2;
+  color: white;
+  padding: 11px 16px;
+  font-size: 15px;
+}
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<header>東京23区陣取り合戦</header>
+
+<main>
+<section id="team" class="page">
+<h2>チーム</h2>
+<div class="panel">
+  <h3>あなたのチーム</h3>
+  <p class="muted">まだゲームに参加していません。</p>
+  <p>チーム名：未設定</p>
+  <p>メンバー：0人</p>
+</div>
+<div class="panel">
+  <h3>チーム情報</h3>
+  <p>🔴 赤チーム</p>
+  <p>🔵 青チーム</p>
+  <p>🟢 緑チーム</p>
+</div>
+</section>
+
+<section id="score" class="page hidden">
+<h2>スコア</h2>
+<div class="panel team red">🔴 赤チーム　0 pt</div>
+<div class="panel team blue">🔵 青チーム　0 pt</div>
+<div class="panel team green">🟢 緑チーム　0 pt</div>
+<div class="panel">
+<h3>得点履歴</h3>
+<p class="muted">まだ得点記録はありません。</p>
+</div>
+</section>
+
+<section id="cards" class="page hidden">
+<h2>カード</h2>
+<div class="panel">
+<h3>所持カード</h3>
+<p class="muted">まだカードを所持していません。</p>
+</div>
+</section>
+
+<section id="auth" class="page hidden">
+<h2>認証</h2>
+<div class="panel">
+<h3>認証待ちの申請</h3>
+<p class="muted">現在、認証待ちの申請はありません。</p>
+</div>
+</section>
+
+<section id="map" class="page hidden">
+<h2>マップ</h2>
+<div class="panel">
+<h3>東京23区</h3>
+<p>ここに23区の地図を表示します。</p>
+<p class="muted">次の段階で実際の地図を組み込みます。</p>
+</div>
+</section>
+</main>
+
+<nav>
+<button class="active" onclick="showPage('team',this)"><span>👥</span>チーム</button>
+<button onclick="showPage('score',this)"><span>🏆</span>スコア</button>
+<button onclick="showPage('cards',this)"><span>🎴</span>カード</button>
+<button onclick="showPage('auth',this)"><span>✓</span>認証</button>
+<button onclick="showPage('map',this)"><span>🗺️</span>マップ</button>
+</nav>
+
+<script>
+function showPage(id, button) {
+  document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  button.classList.add('active');
+}
+</script>
+</body>
+</html>
