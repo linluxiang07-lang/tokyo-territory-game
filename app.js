@@ -3,6 +3,7 @@
 const SUPABASE_URL = "https://dqwyvepccnopjyeifwle.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Co-UR_XzLB3jtgAPOnUZ3A_GM0YVaLh";
 
+
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
@@ -15,8 +16,10 @@ let myNickname = "";
 let currentGameTitle = "";
 let currentTeamName = "";
 let currentTeamCode = "";
+let currentTeamId = null;
 let gameCheckTimer = null;
 let gameMap = null;
+let claimTimerInterval = null;
 
 const TEAM_COLORS = {
   red: "#dc2626",
@@ -175,6 +178,56 @@ style.textContent = `
     border-left: 5px solid;
     border-radius: 10px;
   }
+
+  #game-screen .claim-card {
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 12px 0;
+    background: #fff;
+  }
+
+  #game-screen .claim-card h3 {
+    margin-top: 0;
+  }
+
+  #game-screen .claim-card input[type="file"] {
+    font-size: 14px;
+  }
+
+  #game-screen .claim-timer {
+    font-size: 22px;
+    font-weight: bold;
+    color: #dc2626;
+  }
+
+  #game-screen .claim-photo {
+    width: 100%;
+    max-height: 300px;
+    object-fit: contain;
+    margin: 8px 0;
+    border-radius: 8px;
+  }
+
+  #game-screen .claim-point-button {
+    background: #0f766e;
+    text-align: left;
+  }
+
+  #game-screen .claim-panel {
+    border: 2px solid #0f766e;
+    border-radius: 12px;
+    padding: 14px;
+    margin-top: 15px;
+    background: #f0fdfa;
+  }
+
+  #game-screen .claim-vote-status {
+    padding: 8px;
+    margin: 5px 0;
+    border-radius: 6px;
+    background: #f1f5f9;
+  }
 `;
 document.head.appendChild(style);
 
@@ -248,7 +301,7 @@ app.innerHTML = `
       <button data-tab="team">チーム</button>
       <button data-tab="score">スコア</button>
       <button data-tab="card">カード</button>
-      <button data-tab="auth">認証</button>
+      <button data-tab="auth">申請・認証</button>
       <button data-tab="map">マップ</button>
     </div>
   </section>
@@ -406,6 +459,8 @@ async function createGame() {
     "参加済み：" + myNickname + " ／ " +
     joinData.team_name + "（" + joinData.team_code + "）";
 
+  await loadMyTeamId();
+
   showMessage("ゲームを作成し、参加しました！");
   startGameWatcher();
 }
@@ -458,8 +513,33 @@ async function joinGame() {
     "参加済み：" + myNickname + " ／ " +
     data.team_name + "（" + data.team_code + "）";
 
+  await loadMyTeamId();
+
   showMessage("ゲームに参加しました！");
   startGameWatcher();
+}
+
+async function loadMyTeamId() {
+  if (!joinedGameId || !currentUser) return null;
+
+  const { data, error } = await supabaseClient
+    .from("participants")
+    .select("id, team_id")
+    .eq("game_id", joinedGameId)
+    .eq("auth_user_id", currentUser.id)
+    .maybeSingle();
+
+  if (error) {
+    console.error("チームID取得エラー：", error);
+    return null;
+  }
+
+  if (data) {
+    currentTeamId = data.team_id;
+    return data;
+  }
+
+  return null;
 }
 
 async function renameTeam() {
@@ -495,6 +575,9 @@ async function renameTeam() {
     currentTeamCode,
     myNickname
   );
+
+  document.getElementById("game-team").textContent =
+    "チーム：" + data.team_name;
 
   showMessage("チーム名を変更しました！");
 }
@@ -575,7 +658,7 @@ async function showTeamTab(content) {
     card.append(number, info);
     content.appendChild(card);
   });
-    // ゲーム退出ボタン
+
   const leaveButton = document.createElement("button");
   leaveButton.textContent = "ゲームから退出する";
   leaveButton.className = "secondary";
@@ -592,7 +675,7 @@ async function showTeamTab(content) {
     leaveButton.disabled = true;
     leaveButton.textContent = "退出処理中...";
 
-    const { data, error } = await supabaseClient.rpc(
+    const { error } = await supabaseClient.rpc(
       "leave_game",
       { p_game_id: joinedGameId }
     );
@@ -604,30 +687,31 @@ async function showTeamTab(content) {
       return;
     }
 
-    // タイマー停止
     if (gameCheckTimer) {
       clearTimeout(gameCheckTimer);
       gameCheckTimer = null;
     }
 
-    // マップを破棄
+    if (claimTimerInterval) {
+      clearInterval(claimTimerInterval);
+      claimTimerInterval = null;
+    }
+
     if (gameMap) {
       gameMap.remove();
       gameMap = null;
     }
 
-    // 参加情報をリセット
     joinedGameId = null;
     selectedGameId = null;
     myNickname = "";
     currentGameTitle = "";
     currentTeamName = "";
     currentTeamCode = "";
+    currentTeamId = null;
 
-    // ゲーム画面を閉じる
     document.getElementById("game-screen").style.display = "none";
 
-    // 参加前の画面に戻す
     document.getElementById("create-section").style.display = "block";
     document.getElementById("list-section").style.display = "block";
     document.getElementById("join-section").style.display = "block";
@@ -652,7 +736,6 @@ async function showTeamTab(content) {
 
     showMessage("ゲームから退出しました。");
 
-    // ゲーム一覧を再取得
     await loadGames();
   };
 
@@ -691,8 +774,7 @@ async function showScoreTab(content) {
     card.style.borderLeftColor = color;
 
     const name = document.createElement("h3");
-    name.textContent =
-      (index + 1) + "位　" + team.team_name;
+    name.textContent = (index + 1) + "位　" + team.team_name;
     name.style.color = color;
     name.style.margin = "0";
 
@@ -717,6 +799,401 @@ async function showScoreTab(content) {
   content.appendChild(totalText);
 }
 
+// ----------------------------------------
+// 強奪ポイント一覧
+// ----------------------------------------
+
+const activeWards = [
+  {
+    id: "ota",
+    name: "大田区",
+    points: [
+      ["大田区立郷土博物館", "西馬込駅から徒歩7分"],
+      ["西二稲荷", "西馬込駅から徒歩4分"],
+      ["高野山真言宗 準別格本山 陽岳山円乗院", "西馬込駅から徒歩6分"],
+      ["池上梅園", "西馬込駅から徒歩10分"],
+      ["馬込アートギャラリー", "西馬込駅から徒歩10分"]
+    ]
+  },
+  {
+    id: "meguro",
+    name: "目黒区",
+    points: [
+      ["郷さくら美術館", "中目黒駅から徒歩4分"],
+      ["中目黒GT", "中目黒駅から徒歩1分"],
+      ["中目黒八幡神社", "中目黒駅から徒歩8分"],
+      ["第六天社", "中目黒駅から徒歩2分"],
+      ["中目黒公園", "中目黒駅から徒歩11分"]
+    ]
+  },
+  {
+    id: "shinagawa",
+    name: "品川区",
+    points: [
+      ["蛇窪神社", "中延駅から徒歩9分"],
+      ["戸越八幡神社", "戸越駅から徒歩5分"],
+      ["警察博物館", "五反田駅から徒歩10分"],
+      ["誕生八幡神社", "目黒駅から徒歩2分"],
+      ["戸越銀座商店街", "戸越駅から徒歩2分"]
+    ]
+  },
+  {
+    id: "shibuya",
+    name: "渋谷区",
+    points: [
+      ["代々木八幡宮", "代々木公園駅から徒歩5分"],
+      ["宮下パーク", "渋谷駅から徒歩3分"],
+      ["渋谷スクランブル交差点", "渋谷駅から徒歩1分"],
+      ["恵比須神社", "恵比寿駅から徒歩2分"],
+      ["代々木公園", "代々木公園駅から徒歩3分"]
+    ]
+  },
+  {
+    id: "minato",
+    name: "港区",
+    points: [
+      ["東京タワー", "赤羽橋駅から徒歩10分"],
+      ["虎ノ門ヒルズ", "虎ノ門ヒルズ駅から徒歩1分"],
+      ["麻布台ヒルズ", "神谷町駅から徒歩6分"],
+      ["芝公園", "芝公園駅から徒歩7分"],
+      ["国立新美術館", "乃木坂駅から徒歩1分"]
+    ]
+  },
+  {
+    id: "shinjuku",
+    name: "新宿区",
+    points: [
+      ["東京都庁", "都庁前駅直結"],
+      ["伊勢丹新宿店", "新宿三丁目駅から徒歩1分"],
+      ["花園神社", "新宿三丁目駅から徒歩1分"],
+      ["赤城神社", "神楽坂駅から徒歩1分"],
+      ["新宿御苑", "新宿御苑前駅から徒歩5分"]
+    ]
+  },
+  {
+    id: "chuo",
+    name: "中央区",
+    points: [
+      ["歌舞伎座", "東銀座駅直結"],
+      ["銀座和光本館", "銀座駅から徒歩1分"],
+      ["日本橋三越本店", "三越前駅直結"],
+      ["日本橋", "三越前駅から徒歩1分"],
+      ["築地場外市場", "築地駅・築地市場駅から徒歩1分"]
+    ]
+  },
+  {
+    id: "koto",
+    name: "江東区",
+    points: [
+      ["富岡八幡宮", "門前仲町駅から徒歩3分"],
+      ["成田山東京別院深川不動堂", "門前仲町駅から徒歩2分"],
+      ["アーバンドックららぽーと豊洲", "豊洲駅から徒歩3分"],
+      ["清澄庭園", "清澄白河駅から徒歩3分"],
+      ["深川江戸資料館", "清澄白河駅から徒歩3分"]
+    ]
+  },
+  {
+    id: "edogawa",
+    name: "江戸川区",
+    points: [
+      ["地下鉄博物館", "葛西駅から徒歩1分"],
+      ["タワーホール船堀", "船堀駅から徒歩1分"],
+      ["しのざき文化プラザ", "篠崎駅から徒歩2分"],
+      ["天然温泉鶴の湯", "船堀駅から徒歩5分"],
+      ["総合レクリエーション公園", "西葛西駅から徒歩7分"]
+    ]
+  },
+  {
+    id: "sumida",
+    name: "墨田区",
+    points: [
+      ["東京スカイツリー・東京ソラマチ", "押上駅直結"],
+      ["江戸東京博物館", "両国駅から徒歩1分"],
+      ["アサヒグループ本社ビル", "本所吾妻橋駅から徒歩3分"],
+      ["すみだ水族館", "押上駅から徒歩5分"],
+      ["両国国技館", "両国駅から徒歩5分"]
+    ]
+  },
+  {
+    id: "taito",
+    name: "台東区",
+    points: [
+      ["浅草寺・雷門", "浅草駅から徒歩1分"],
+      ["浅草文化観光センター", "浅草駅から徒歩1分"],
+      ["アメヤ横丁", "上野広小路駅・上野御徒町駅から徒歩1分"],
+      ["上野恩賜公園", "上野駅から徒歩2分"],
+      ["仲見世商店街", "浅草駅から徒歩2分"]
+    ]
+  },
+  {
+    id: "arakawa",
+    name: "荒川区",
+    points: [
+      ["ムーブ町屋", "町屋駅直結"],
+      ["西日暮里公園", "西日暮里駅から徒歩2分"],
+      ["小塚原回向院", "南千住駅から徒歩3分"],
+      ["延命寺", "南千住駅から徒歩3分"],
+      ["諏方神社", "西日暮里駅から徒歩3分"]
+    ]
+  },
+  {
+    id: "bunkyo",
+    name: "文京区",
+    points: [
+      ["六義園", "駒込駅から徒歩7分"],
+      ["筑波大学付属小学校", "茗荷谷駅から徒歩8分"],
+      ["ファーブル昆虫館", "本駒込駅から徒歩10分"],
+      ["ホテル椿山荘東京", "江戸川橋駅から徒歩10分"],
+      ["東京大学総合研究博物館", "本郷三丁目駅から徒歩6分"]
+    ]
+  },
+  {
+    id: "nerima",
+    name: "練馬区",
+    points: [
+      ["ワーナー・ブラザース", "豊島園駅から徒歩5分"],
+      ["平成ツツジ公園", "練馬駅から徒歩1分"],
+      ["練馬区役所展望ロビー", "練馬駅から徒歩5分"],
+      ["練馬白山（稲荷）神社", "豊島園駅から徒歩3分"],
+      ["練馬区立向山庭園", "豊島園駅から徒歩6分"]
+    ]
+  },
+  {
+    id: "chiyoda",
+    name: "千代田区",
+    points: [
+      ["国会議事堂", "永田町駅から徒歩1分"],
+      ["神田明神", "御茶ノ水駅から徒歩5分"],
+      ["東京大神宮", "飯田橋駅から徒歩5分"],
+      ["皇居", "大手町駅から徒歩5分"],
+      ["日比谷公園", "日比谷駅から徒歩1分"]
+    ]
+  },
+  {
+    id: "adachi",
+    name: "足立区",
+    points: [
+      ["東京武道館", "綾瀬駅から徒歩5分"],
+      ["東綾瀬公園", "北綾瀬駅から徒歩6分"],
+      ["西綾瀬稲荷神社", "綾瀬駅から徒歩7分"],
+      ["千住神社", "北千住駅から徒歩10分"],
+      ["宿場町通り", "北千住駅から徒歩3分"]
+    ]
+  },
+  {
+    id: "suginami",
+    name: "杉並区",
+    points: [
+      ["蚕糸の森公園", "東高円寺駅から徒歩1分"],
+      ["杉並区役所", "南阿佐ケ谷駅から徒歩1分"],
+      ["阿佐谷パールセンター", "南阿佐ケ谷駅から徒歩1分"],
+      ["大法寺", "東高円寺駅から徒歩1分"],
+      ["荻窪タウンセブン・ルミネ荻窪", "荻窪駅直結"]
+    ]
+  },
+  {
+    id: "itabashi",
+    name: "板橋区",
+    points: [
+      ["高島平団地", "高島平駅から徒歩1分"],
+      ["仲宿商店街", "板橋区役所前駅から徒歩1分"],
+      ["見次公園", "志村坂上駅から徒歩4分"],
+      ["縁切榎", "板橋本町駅から徒歩5分"],
+      ["板橋区立熱帯環境植物館", "高島平駅から徒歩7分"]
+    ]
+  },
+  {
+    id: "nakano",
+    name: "中野区",
+    points: [
+      ["中野サンモール商店街", "中野駅から徒歩1分"],
+      ["鍋屋横丁", "新中野駅から徒歩1分"],
+      ["ポレポレ東中野", "東中野駅から徒歩1分"],
+      ["中野ブロードウェイ", "中野駅から徒歩5分"],
+      ["宝仙寺", "中野坂上駅から徒歩5分"]
+    ]
+  },
+  {
+    id: "kita",
+    name: "北区",
+    points: [
+      ["紙の博物館", "王子駅から徒歩4分"],
+      ["あすかパークレール", "王子駅から徒歩4分"],
+      ["お札と切手の博物館", "王子駅から徒歩3分"],
+      ["旧古河庭園大谷美術館", "西ヶ原駅から徒歩5分"],
+      ["国立印刷局", "西ケ原駅から徒歩2分"]
+    ]
+  },
+  {
+    id: "toshima",
+    name: "豊島区",
+    points: [
+      ["ちいかわパーク", "池袋駅から徒歩6分"],
+      ["東京芸術劇場", "池袋駅から徒歩2分"],
+      ["サンシャイン水族館", "向原駅から徒歩9分"],
+      ["早稲田大学西早稲田キャンパス", "西早稲田駅から徒歩1分"],
+      ["早稲田大学早稲田キャンパス", "早稲田駅から徒歩4分"]
+    ]
+  }
+];
+
+// ----------------------------------------
+// 写真アップロード・区の申請
+// ----------------------------------------
+
+function getFileExtension(file) {
+  const extensions = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp"
+  };
+
+  return extensions[file.type] || null;
+}
+
+async function uploadClaimPhoto(file) {
+  if (!file) {
+    throw new Error("写真を2枚選択してください。");
+  }
+
+  const extension = getFileExtension(file);
+
+  if (!extension) {
+    throw new Error("写真はJPEG・PNG・WebP形式にしてください。");
+  }
+
+  if (file.size > 50 * 1024 * 1024) {
+    throw new Error("写真のサイズは50MB以下にしてください。");
+  }
+
+  const path =
+    joinedGameId + "/" +
+    currentUser.id + "/" +
+    crypto.randomUUID() + "." + extension;
+
+  const { error } = await supabaseClient
+    .storage
+    .from("claim-photos")
+    .upload(path, file, {
+      contentType: file.type,
+      upsert: false
+    });
+
+  if (error) {
+    throw new Error("写真アップロードエラー：" + error.message);
+  }
+
+  return path;
+}
+
+function openClaimForm(ward, candidate) {
+  const panel = document.getElementById("claim-action-panel");
+
+  if (!panel) return;
+
+  panel.innerHTML = "";
+
+  const title = document.createElement("h3");
+  title.textContent = ward.name + "の占領申請";
+
+  const point = document.createElement("p");
+  point.textContent = "強奪ポイント：" + candidate.label;
+
+  const explanation = document.createElement("p");
+  explanation.textContent =
+    "区役所の写真と、選択した強奪ポイントの写真を1枚ずつ提出してください。";
+
+  const officeLabel = document.createElement("label");
+  officeLabel.textContent = "① 区役所の写真";
+
+  const officeInput = document.createElement("input");
+  officeInput.type = "file";
+  officeInput.accept = "image/jpeg,image/png,image/webp";
+  officeInput.capture = "environment";
+
+  const pointLabel = document.createElement("label");
+  pointLabel.textContent = "② 強奪ポイントの写真";
+
+  const pointInput = document.createElement("input");
+  pointInput.type = "file";
+  pointInput.accept = "image/jpeg,image/png,image/webp";
+  pointInput.capture = "environment";
+
+  const submit = document.createElement("button");
+  submit.textContent = "2枚の写真を提出して申請する";
+
+  const cancel = document.createElement("button");
+  cancel.textContent = "キャンセル";
+  cancel.className = "secondary";
+
+  cancel.onclick = () => {
+    panel.innerHTML = "";
+  };
+
+  submit.onclick = async () => {
+    const officeFile = officeInput.files[0];
+    const pointFile = pointInput.files[0];
+
+    if (!officeFile || !pointFile) {
+      alert("2枚の写真を選択してください。");
+      return;
+    }
+
+    submit.disabled = true;
+    submit.textContent = "写真をアップロードしています...";
+
+    try {
+      const officePath = await uploadClaimPhoto(officeFile);
+      const pointPath = await uploadClaimPhoto(pointFile);
+
+      submit.textContent = "申請を登録しています...";
+
+      const { data, error } = await supabaseClient.rpc(
+        "create_ward_claim",
+        {
+          p_game_id: joinedGameId,
+          p_ward_id: ward.id,
+          p_candidate_id: candidate.id,
+          p_office_photo_path: officePath,
+          p_candidate_photo_path: pointPath
+        }
+      );
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      alert("占領申請を受け付けました！\n制限時間は3分です。");
+
+      panel.innerHTML = "";
+      await showGameTab("auth");
+
+    } catch (error) {
+      alert("申請に失敗しました：\n" + error.message);
+      submit.disabled = false;
+      submit.textContent = "2枚の写真を提出して申請する";
+    }
+  };
+
+  panel.append(
+    title,
+    point,
+    explanation,
+    officeLabel,
+    officeInput,
+    pointLabel,
+    pointInput,
+    submit,
+    cancel
+  );
+
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ----------------------------------------
+// マップ
+// ----------------------------------------
+
 async function showMapTab(content) {
   content.innerHTML = `
     <h2>陣取りマップ</h2>
@@ -729,6 +1206,7 @@ async function showMapTab(content) {
       margin-top: 12px;
       z-index: 1;
     "></div>
+    <div id="claim-action-panel" class="claim-panel"></div>
     <p style="font-size:12px;color:#666;margin-top:8px;">
       境界データ：© OpenStreetMap contributors（ODbL 1.0）
     </p>
@@ -759,254 +1237,34 @@ async function showMapTab(content) {
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
-    
-  const activeWards = [
-    {
-      id: "ota",
-      name: "大田区",
-      points: [
-        ["大田区立郷土博物館", "西馬込駅から徒歩7分"],
-        ["西二稲荷", "西馬込駅から徒歩4分"],
-        ["高野山真言宗 準別格本山 陽岳山円乗院", "西馬込駅から徒歩6分"],
-        ["池上梅園", "西馬込駅から徒歩10分"],
-        ["馬込アートギャラリー", "西馬込駅から徒歩10分"]
-      ]
-    },
-    {
-      id: "meguro",
-      name: "目黒区",
-      points: [
-        ["郷さくら美術館", "中目黒駅から徒歩4分"],
-        ["中目黒GT", "中目黒駅から徒歩1分"],
-        ["中目黒八幡神社", "中目黒駅から徒歩8分"],
-        ["第六天社", "中目黒駅から徒歩2分"],
-        ["中目黒公園", "中目黒駅から徒歩11分"]
-      ]
-    },
-    {
-      id: "shinagawa",
-      name: "品川区",
-      points: [
-        ["蛇窪神社", "中延駅から徒歩9分"],
-        ["戸越八幡神社", "戸越駅から徒歩5分"],
-        ["警察博物館", "五反田駅から徒歩10分"],
-        ["誕生八幡神社", "目黒駅から徒歩2分"],
-        ["戸越銀座商店街", "戸越駅から徒歩2分"]
-      ]
-    },
-    {
-      id: "shibuya",
-      name: "渋谷区",
-      points: [
-        ["代々木八幡宮", "代々木公園駅から徒歩5分"],
-        ["宮下パーク", "渋谷駅から徒歩3分"],
-        ["渋谷スクランブル交差点", "渋谷駅から徒歩1分"],
-        ["恵比須神社", "恵比寿駅から徒歩2分"],
-        ["代々木公園", "代々木公園駅から徒歩3分"]
-      ]
-    },
-    {
-      id: "minato",
-      name: "港区",
-      points: [
-        ["東京タワー", "赤羽橋駅から徒歩10分"],
-        ["虎ノ門ヒルズ", "虎ノ門ヒルズ駅から徒歩1分"],
-        ["麻布台ヒルズ", "神谷町駅から徒歩6分"],
-        ["芝公園", "芝公園駅から徒歩7分"],
-        ["国立新美術館", "乃木坂駅から徒歩1分"]
-      ]
-    },
-    {
-      id: "shinjuku",
-      name: "新宿区",
-      points: [
-        ["東京都庁", "都庁前駅直結"],
-        ["伊勢丹新宿店", "新宿三丁目駅から徒歩1分"],
-        ["花園神社", "新宿三丁目駅から徒歩1分"],
-        ["赤城神社", "神楽坂駅から徒歩1分"],
-        ["新宿御苑", "新宿御苑前駅から徒歩5分"]
-      ]
-    },
-    {
-      id: "chuo",
-      name: "中央区",
-      points: [
-        ["歌舞伎座", "東銀座駅直結"],
-        ["銀座和光本館", "銀座駅から徒歩1分"],
-        ["日本橋三越本店", "三越前駅直結"],
-        ["日本橋", "三越前駅から徒歩1分"],
-        ["築地場外市場", "築地駅・築地市場駅から徒歩1分"]
-      ]
-    },
-    {
-      id: "koto",
-      name: "江東区",
-      points: [
-        ["富岡八幡宮", "門前仲町駅から徒歩3分"],
-        ["成田山東京別院深川不動堂", "門前仲町駅から徒歩2分"],
-        ["アーバンドックららぽーと豊洲", "豊洲駅から徒歩3分"],
-        ["清澄庭園", "清澄白河駅から徒歩3分"],
-        ["深川江戸資料館", "清澄白河駅から徒歩3分"]
-      ]
-    },
-    {
-      id: "edogawa",
-      name: "江戸川区",
-      points: [
-        ["地下鉄博物館", "葛西駅から徒歩1分"],
-        ["タワーホール船堀", "船堀駅から徒歩1分"],
-        ["しのざき文化プラザ", "篠崎駅から徒歩2分"],
-        ["天然温泉鶴の湯", "船堀駅から徒歩5分"],
-        ["総合レクリエーション公園", "西葛西駅から徒歩7分"]
-      ]
-    },
-    {
-      id: "sumida",
-      name: "墨田区",
-      points: [
-        ["東京スカイツリー・東京ソラマチ", "押上駅直結"],
-        ["江戸東京博物館", "両国駅から徒歩1分"],
-        ["アサヒグループ本社ビル", "本所吾妻橋駅から徒歩3分"],
-        ["すみだ水族館", "押上駅から徒歩5分"],
-        ["両国国技館", "両国駅から徒歩5分"]
-      ]
-    },
-    {
-      id: "taito",
-      name: "台東区",
-      points: [
-        ["浅草寺・雷門", "浅草駅から徒歩1分"],
-        ["浅草文化観光センター", "浅草駅から徒歩1分"],
-        ["アメヤ横丁", "上野広小路駅・上野御徒町駅から徒歩1分"],
-        ["上野恩賜公園", "上野駅から徒歩2分"],
-        ["仲見世商店街", "浅草駅から徒歩2分"]
-      ]
-    },
-    {
-      id: "arakawa",
-      name: "荒川区",
-      points: [
-        ["ムーブ町屋", "町屋駅直結"],
-        ["西日暮里公園", "西日暮里駅から徒歩2分"],
-        ["小塚原回向院", "南千住駅から徒歩3分"],
-        ["延命寺", "南千住駅から徒歩3分"],
-        ["諏方神社", "西日暮里駅から徒歩3分"]
-      ]
-    },
-    {
-      id: "bunkyo",
-      name: "文京区",
-      points: [
-        ["六義園", "駒込駅から徒歩7分"],
-        ["筑波大学付属小学校", "茗荷谷駅から徒歩8分"],
-        ["ファーブル昆虫館", "本駒込駅から徒歩10分"],
-        ["ホテル椿山荘東京", "江戸川橋駅から徒歩10分"],
-        ["東京大学総合研究博物館", "本郷三丁目駅から徒歩6分"]
-      ]
-    },
-    {
-      id: "nerima",
-      name: "練馬区",
-      points: [
-        ["ワーナー・ブラザース", "豊島園駅から徒歩5分"],
-        ["平成ツツジ公園", "練馬駅から徒歩1分"],
-        ["練馬区役所展望ロビー", "練馬駅から徒歩5分"],
-        ["練馬白山（稲荷）神社", "豊島園駅から徒歩3分"],
-        ["練馬区立向山庭園", "豊島園駅から徒歩6分"]
-      ]
-    },
-    {
-      id: "chiyoda",
-      name: "千代田区",
-      points: [
-        ["国会議事堂", "永田町駅から徒歩1分"],
-        ["神田明神", "御茶ノ水駅から徒歩5分"],
-        ["東京大神宮", "飯田橋駅から徒歩5分"],
-        ["皇居", "大手町駅から徒歩5分"],
-        ["日比谷公園", "日比谷駅から徒歩1分"]
-      ]
-    },
-    {
-      id: "adachi",
-      name: "足立区",
-      points: [
-        ["東京武道館", "綾瀬駅から徒歩5分"],
-        ["東綾瀬公園", "北綾瀬駅から徒歩6分"],
-        ["西綾瀬稲荷神社", "綾瀬駅から徒歩7分"],
-        ["千住神社", "北千住駅から徒歩10分"],
-        ["宿場町通り", "北千住駅から徒歩3分"]
-      ]
-    },
-    {
-      id: "suginami",
-      name: "杉並区",
-      points: [
-        ["蚕糸の森公園", "東高円寺駅から徒歩1分"],
-        ["杉並区役所", "南阿佐ケ谷駅から徒歩1分"],
-        ["阿佐谷パールセンター", "南阿佐ケ谷駅から徒歩1分"],
-        ["大法寺", "東高円寺駅から徒歩1分"],
-        ["荻窪タウンセブン・ルミネ荻窪", "荻窪駅直結"]
-      ]
-    },
-    {
-      id: "itabashi",
-      name: "板橋区",
-      points: [
-        ["高島平団地", "高島平駅から徒歩1分"],
-        ["仲宿商店街", "板橋区役所前駅から徒歩1分"],
-        ["見次公園", "志村坂上駅から徒歩4分"],
-        ["縁切榎", "板橋本町駅から徒歩5分"],
-        ["板橋区立熱帯環境植物館", "高島平駅から徒歩7分"]
-      ]
-    },
-    {
-      id: "nakano",
-      name: "中野区",
-      points: [
-        ["中野サンモール商店街", "中野駅から徒歩1分"],
-        ["鍋屋横丁", "新中野駅から徒歩1分"],
-        ["ポレポレ東中野", "東中野駅から徒歩1分"],
-        ["中野ブロードウェイ", "中野駅から徒歩5分"],
-        ["宝仙寺", "中野坂上駅から徒歩5分"]
-      ]
-    },
-    {
-      id: "kita",
-      name: "北区",
-      points: [
-        ["紙の博物館", "王子駅から徒歩4分"],
-        ["あすかパークレール", "王子駅から徒歩4分"],
-        ["お札と切手の博物館", "王子駅から徒歩3分"],
-        ["旧古河庭園大谷美術館", "西ヶ原駅から徒歩5分"],
-        ["国立印刷局", "西ケ原駅から徒歩2分"]
-      ]
-    },
-    {
-      id: "toshima",
-      name: "豊島区",
-      points: [
-        ["ちいかわパーク", "池袋駅から徒歩6分"],
-        ["東京芸術劇場", "池袋駅から徒歩2分"],
-        ["サンシャイン水族館", "向原駅から徒歩9分"],
-        ["早稲田大学西早稲田キャンパス", "西早稲田駅から徒歩1分"],
-        ["早稲田大学早稲田キャンパス", "早稲田駅から徒歩4分"]
-      ]
-    }
-  ];
-
 
   try {
-    const { data: ownership, error } =
-      await supabaseClient.rpc("get_game_map", {
+    const [
+      { data: ownership, error: ownerError },
+      { data: candidates, error: candidateError }
+    ] = await Promise.all([
+      supabaseClient.rpc("get_game_map", {
         p_game_id: joinedGameId
-      });
+      }),
+      supabaseClient
+        .from("ward_candidates")
+        .select("id, ward_id, label")
+    ]);
 
-    if (error) throw error;
+    if (ownerError) throw ownerError;
+    if (candidateError) throw candidateError;
 
     const ownerMap = new Map();
 
     (ownership || []).forEach(item => {
       ownerMap.set(item.ward_id, item);
+    });
+
+    const candidateMap = new Map();
+
+    (candidates || []).forEach(candidate => {
+      const key = candidate.ward_id + "|" + candidate.label;
+      candidateMap.set(key, candidate);
     });
 
     const allLayers = L.featureGroup();
@@ -1047,7 +1305,6 @@ async function showMapTab(content) {
           }
         });
 
-
         const popup = document.createElement("div");
         popup.style.minWidth = "220px";
 
@@ -1073,9 +1330,9 @@ async function showMapTab(content) {
         pointList.style.paddingLeft = "22px";
         pointList.style.margin = "8px 0 0";
 
-        (ward.points || []).forEach(point => {
+        ward.points.forEach(point => {
           const item = document.createElement("li");
-          item.style.marginBottom = "8px";
+          item.style.marginBottom = "10px";
 
           const pointName = document.createElement("strong");
           pointName.textContent = point[0];
@@ -1086,6 +1343,32 @@ async function showMapTab(content) {
           access.style.color = "#666";
 
           item.append(pointName, access);
+
+          const candidate = candidateMap.get(
+            ward.id + "|" + point[0]
+          );
+
+          const button = document.createElement("button");
+          button.className = "claim-point-button";
+          button.textContent = "このポイントで申請";
+
+          const alreadyOwned =
+            owner && owner.team_code === currentTeamCode;
+
+          if (alreadyOwned) {
+            button.textContent = "自チームが所有中";
+            button.disabled = true;
+          } else if (!candidate) {
+            button.textContent = "申請データ未登録";
+            button.disabled = true;
+          } else {
+            button.onclick = () => {
+              openClaimForm(ward, candidate);
+              map.closePopup();
+            };
+          }
+
+          item.appendChild(button);
           pointList.appendChild(item);
         });
 
@@ -1097,7 +1380,6 @@ async function showMapTab(content) {
         );
 
         layer.bindPopup(popup);
-
         layer.addTo(allLayers);
       })
     );
@@ -1119,7 +1401,7 @@ async function showMapTab(content) {
         `マップを表示しました。一部の区の読み込みに失敗しました（${failed.length}区）。`;
     } else {
       status.textContent =
-        "マップを読み込みました。区をタップすると所有チームを確認できます。";
+        "区をタップすると所有チームと強奪ポイントを確認できます。";
     }
 
     setTimeout(() => map.invalidateSize(), 150);
@@ -1130,6 +1412,296 @@ async function showMapTab(content) {
       "マップの読み込みに失敗しました：" + error.message;
   }
 }
+
+// ----------------------------------------
+// 申請・認証
+// ----------------------------------------
+
+function formatRemainingTime(expiresAt) {
+  const remaining = Math.max(
+    0,
+    Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000)
+  );
+
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+
+  return {
+    remaining,
+    text: minutes + ":" + String(seconds).padStart(2, "0")
+  };
+}
+
+async function createSignedPhotoUrl(path) {
+  if (!path) return null;
+
+  const { data, error } = await supabaseClient
+    .storage
+    .from("claim-photos")
+    .createSignedUrl(path, 300);
+
+  if (error) {
+    console.error("写真URL取得エラー：", error);
+    return null;
+  }
+
+  return data.signedUrl;
+}
+
+async function showClaimPhoto(container, label, path) {
+  const heading = document.createElement("p");
+  heading.textContent = label;
+  heading.style.fontWeight = "bold";
+
+  container.appendChild(heading);
+
+  const url = await createSignedPhotoUrl(path);
+
+  if (!url) {
+    const errorText = document.createElement("p");
+    errorText.textContent = "写真を表示できません。";
+    container.appendChild(errorText);
+    return;
+  }
+
+  const image = document.createElement("img");
+  image.src = url;
+  image.alt = label;
+  image.className = "claim-photo";
+
+  container.appendChild(image);
+}
+
+async function showClaimTab(content) {
+  if (claimTimerInterval) {
+    clearInterval(claimTimerInterval);
+    claimTimerInterval = null;
+  }
+
+  content.innerHTML = `
+    <h2>申請・認証</h2>
+    <p>他チームから提出された占領申請を確認できます。</p>
+    <button id="refresh-claims" class="secondary">申請一覧を更新</button>
+    <div id="claim-list">申請を読み込んでいます...</div>
+  `;
+
+  document.getElementById("refresh-claims").onclick = () => {
+    showClaimTab(content);
+  };
+
+  const list = document.getElementById("claim-list");
+
+  const { data: claims, error } = await supabaseClient.rpc(
+    "get_pending_ward_claims",
+    { p_game_id: joinedGameId }
+  );
+
+  if (error) {
+    list.textContent = "申請取得エラー：" + error.message;
+    return;
+  }
+
+  if (!claims || claims.length === 0) {
+    list.textContent = "現在、確認できる申請はありません。";
+    return;
+  }
+
+  const timerElements = [];
+
+  for (const claim of claims) {
+    const ward = activeWards.find(item => item.id === claim.ward_id);
+
+    const card = document.createElement("div");
+    card.className = "claim-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent =
+      (ward ? ward.name : claim.ward_id) + "の占領申請";
+
+    const applicant = document.createElement("p");
+    applicant.textContent = "申請者チームID：" + claim.team_id;
+
+    const timer = document.createElement("p");
+    timer.className = "claim-timer";
+
+    const updateTimer = () => {
+      const time = formatRemainingTime(claim.expires_at);
+
+      timer.textContent = "残り時間：" + time.text;
+
+      if (time.remaining <= 0) {
+        timer.textContent = "期限切れ";
+      }
+    };
+
+    updateTimer();
+    timerElements.push(updateTimer);
+
+    const statusHeading = document.createElement("h4");
+    statusHeading.textContent = "承認状況";
+
+    const voteStatus = document.createElement("div");
+    voteStatus.textContent = "承認状況を読み込んでいます...";
+
+    const photos = document.createElement("div");
+
+    const actionArea = document.createElement("div");
+
+    card.append(
+      heading,
+      applicant,
+      timer,
+      statusHeading,
+      voteStatus,
+      photos,
+      actionArea
+    );
+
+    list.appendChild(card);
+
+    const [
+      { data: votes, error: votesError },
+      { data: myVote, error: myVoteError }
+    ] = await Promise.all([
+      supabaseClient.rpc(
+        "get_ward_claim_vote_status",
+        { p_claim_id: claim.claim_id }
+      ),
+      supabaseClient.rpc(
+        "get_my_ward_claim_vote",
+        { p_claim_id: claim.claim_id }
+      )
+    ]);
+
+    if (votesError) {
+      voteStatus.textContent =
+        "承認状況取得エラー：" + votesError.message;
+    } else {
+      voteStatus.innerHTML = "";
+
+      (votes || []).forEach(team => {
+        const row = document.createElement("div");
+        row.className = "claim-vote-status";
+
+        let result = "未承認";
+
+        if (team.approved) {
+          result = "承認済み";
+        } else if (team.rejected) {
+          result = "否認あり";
+        }
+
+        row.textContent =
+          (team.team_name || "チーム") + "：" + result;
+
+        voteStatus.appendChild(row);
+      });
+    }
+
+    if (myVoteError) {
+      const errorText = document.createElement("p");
+      errorText.textContent =
+        "自分の投票状況を取得できません：" + myVoteError.message;
+      actionArea.appendChild(errorText);
+    }
+
+    await showClaimPhoto(
+      photos,
+      "区役所の写真",
+      claim.office_photo_path
+    );
+
+    await showClaimPhoto(
+      photos,
+      "強奪ポイントの写真",
+      claim.candidate_photo_path
+    );
+
+    if (claim.team_id === currentTeamId) {
+      const ownText = document.createElement("p");
+      ownText.textContent =
+        "これは自チームの申請です。他チームの認証を待っています。";
+      actionArea.appendChild(ownText);
+      continue;
+    }
+
+    if (myVote && myVote.data) {
+      const voted = document.createElement("p");
+      voted.textContent =
+        "あなたはすでに「" +
+        (myVote.data === "approve" ? "承認" : "否認") +
+        "」しています。";
+      actionArea.appendChild(voted);
+      continue;
+    }
+
+    if (myVote && typeof myVote.data === "string") {
+      const voted = document.createElement("p");
+      voted.textContent =
+        "あなたはすでに「" +
+        (myVote.data === "approve" ? "承認" : "否認") +
+        "」しています。";
+      actionArea.appendChild(voted);
+      continue;
+    }
+
+    const approveButton = document.createElement("button");
+    approveButton.textContent = "承認する";
+
+    const rejectButton = document.createElement("button");
+    rejectButton.textContent = "否認する";
+    rejectButton.style.background = "#dc2626";
+
+    async function submitVote(decision) {
+      const confirmed = confirm(
+        decision === "approve"
+          ? "この申請を承認しますか？"
+          : "この申請を否認しますか？"
+      );
+
+      if (!confirmed) return;
+
+      approveButton.disabled = true;
+      rejectButton.disabled = true;
+
+      const { data, error } = await supabaseClient.rpc(
+        "vote_ward_claim",
+        {
+          p_claim_id: claim.claim_id,
+          p_decision: decision
+        }
+      );
+
+      if (error) {
+        alert("投票エラー：" + error.message);
+        approveButton.disabled = false;
+        rejectButton.disabled = false;
+        return;
+      }
+
+      alert(
+        decision === "approve"
+          ? "承認しました。"
+          : "否認しました。"
+      );
+
+      await showClaimTab(content);
+    }
+
+    approveButton.onclick = () => submitVote("approve");
+    rejectButton.onclick = () => submitVote("reject");
+
+    actionArea.append(approveButton, rejectButton);
+  }
+
+  claimTimerInterval = setInterval(() => {
+    timerElements.forEach(update => update());
+  }, 1000);
+}
+
+// ----------------------------------------
+// タブ切り替え
+// ----------------------------------------
 
 async function showGameTab(tab) {
   document.querySelectorAll(
@@ -1150,6 +1722,11 @@ async function showGameTab(tab) {
     topInfo.style.display = tab === "team" ? "block" : "none";
   }
 
+  if (claimTimerInterval) {
+    clearInterval(claimTimerInterval);
+    claimTimerInterval = null;
+  }
+
   content.innerHTML = "";
 
   if (tab === "team") {
@@ -1167,15 +1744,19 @@ async function showGameTab(tab) {
     return;
   }
 
-  const messages = {
-    card: "カード機能は次に実装します。",
-    auth: "認証機能は次に実装します。"
-  };
+  if (tab === "auth") {
+    await showClaimTab(content);
+    return;
+  }
 
   const message = document.createElement("p");
-  message.textContent = messages[tab] || "";
+  message.textContent = "カード機能は次に実装します。";
   content.appendChild(message);
 }
+
+// ----------------------------------------
+// ゲーム画面
+// ----------------------------------------
 
 function showGameScreen() {
   if (gameCheckTimer) {
@@ -1289,6 +1870,10 @@ async function startGame() {
   startGameWatcher();
 }
 
+// ----------------------------------------
+// 参加情報の復元
+// ----------------------------------------
+
 async function restoreParticipation() {
   showMessage("参加情報を確認中...");
 
@@ -1338,6 +1923,7 @@ async function restoreParticipation() {
     joinedGameId = game.id;
     selectedGameId = game.id;
     myNickname = participant.nickname;
+    currentTeamId = participant.team_id;
 
     updateTopInfo(game.title, team.name, team.code, myNickname);
 
@@ -1375,8 +1961,13 @@ async function restoreParticipation() {
   showMessage(
     "参加情報はありますが、ゲームまたはチームを取得できませんでした。"
   );
+
   return false;
 }
+
+// ----------------------------------------
+// 初期化
+// ----------------------------------------
 
 async function initializeApp() {
   try {
