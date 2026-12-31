@@ -14,6 +14,7 @@ let myNickname = "";
 let currentGameTitle = "";
 let currentTeamName = "";
 let currentTeamCode = "";
+let gameCheckTimer = null;
 
 const app = document.createElement("main");
 app.id = "game-app";
@@ -61,7 +62,7 @@ style.textContent = `
     border-radius: 8px;
     margin: 10px 0;
   }
-    #game-app .top-info {
+  #game-app .top-info {
     background: #eff6ff;
     border: 1px solid #bfdbfe;
     border-radius: 12px;
@@ -75,25 +76,22 @@ style.textContent = `
     font-size: 20px;
     font-weight: bold;
   }
-    #game-screen {
+  #game-screen {
     display: none;
     padding-bottom: 80px;
   }
-
   #game-screen .game-heading {
     padding: 15px;
     background: #eff6ff;
     border-radius: 10px;
     margin-bottom: 15px;
   }
-
   #game-screen .tab-content {
     min-height: 250px;
     padding: 15px;
     border: 1px solid #ddd;
     border-radius: 10px;
   }
-
   #game-screen .bottom-nav {
     position: fixed;
     bottom: 0;
@@ -104,7 +102,6 @@ style.textContent = `
     border-top: 1px solid #ddd;
     z-index: 1000;
   }
-
   #game-screen .bottom-nav button {
     flex: 1;
     width: auto;
@@ -115,7 +112,6 @@ style.textContent = `
     color: #333;
     font-size: 12px;
   }
-
   #game-screen .bottom-nav button.active {
     background: #2563eb;
     color: white;
@@ -124,13 +120,14 @@ style.textContent = `
 document.head.appendChild(style);
 
 app.innerHTML = `
- <h2>東京23区陣取り合戦</h2>
+  <h2>東京23区陣取り合戦</h2>
 
-<div id="top-info" class="top-info">
-  <p>参加ゲーム：未参加</p>
-  <p class="top-team">あなたのチーム：未参加</p>
-  <p>ニックネーム：未参加</p>
-</div>
+  <div id="top-info" class="top-info">
+    <p>参加ゲーム：未参加</p>
+    <p class="top-team">あなたのチーム：未参加</p>
+    <p>ニックネーム：未参加</p>
+  </div>
+
   <p id="login-status">ログイン中...</p>
 
   <section id="create-section">
@@ -178,35 +175,36 @@ app.innerHTML = `
   </section>
 
   <p id="message" class="status">準備中...</p>
+
   <section id="game-screen">
-  <div class="game-heading">
-    <h2 id="game-heading">ゲーム画面</h2>
-    <p id="game-team"></p>
-    <p id="game-player"></p>
-  </div>
+    <div class="game-heading">
+      <h2 id="game-heading">ゲーム画面</h2>
+      <p id="game-team"></p>
+      <p id="game-player"></p>
+    </div>
 
-  <div id="game-tab-content" class="tab-content"></div>
+    <div id="game-tab-content" class="tab-content"></div>
 
-  <div class="bottom-nav">
-    <button data-tab="team">チーム</button>
-    <button data-tab="score">スコア</button>
-    <button data-tab="card">カード</button>
-    <button data-tab="auth">認証</button>
-    <button data-tab="map">マップ</button>
-  </div>
-</section>
+    <div class="bottom-nav">
+      <button data-tab="team">チーム</button>
+      <button data-tab="score">スコア</button>
+      <button data-tab="card">カード</button>
+      <button data-tab="auth">認証</button>
+      <button data-tab="map">マップ</button>
+    </div>
+  </section>
 `;
 
 function showMessage(message) {
   document.getElementById("message").textContent = message;
 }
+
 function updateTopInfo(gameTitle, teamName, teamCode, nickname) {
   currentGameTitle = gameTitle;
   currentTeamName = teamName;
   currentTeamCode = teamCode;
 
   const topInfo = document.getElementById("top-info");
-
   const color = {
     red: "#dc2626",
     blue: "#2563eb",
@@ -316,7 +314,7 @@ async function createGame() {
     return;
   }
 
-  const { data, error } = await supabaseClient.rpc("create_game", {
+  const { data: gameId, error } = await supabaseClient.rpc("create_game", {
     p_title: title,
     p_game_date: date
   });
@@ -325,8 +323,6 @@ async function createGame() {
     showMessage("ゲーム作成エラー：" + error.message);
     return;
   }
-
-  const gameId = data;
 
   const { data: joinData, error: joinError } =
     await supabaseClient.rpc("join_game", {
@@ -342,27 +338,21 @@ async function createGame() {
   joinedGameId = gameId;
   selectedGameId = gameId;
   myNickname = joinData.nickname;
-  updateTopInfo(
-  title,
-  joinData.team_name,
-  joinData.team_code,
-  joinData.nickname
-);
+
+  updateTopInfo(title, joinData.team_name, joinData.team_code, myNickname);
 
   hideJoinScreens();
-
   document.getElementById("create-section").style.display = "none";
   document.getElementById("team-settings").style.display = "block";
   document.getElementById("team-name").value = joinData.team_name;
 
-  document.getElementById("selected-game").textContent =
-    "参加中：" + title;
-
+  document.getElementById("selected-game").textContent = "参加中：" + title;
   document.getElementById("my-status").textContent =
-    "参加済み：" + joinData.nickname + " ／ " +
+    "参加済み：" + myNickname + " ／ " +
     joinData.team_name + "（" + joinData.team_code + "）";
 
   showMessage("ゲームを作成し、参加しました！");
+  startGameWatcher();
 }
 
 async function joinGame() {
@@ -388,164 +378,33 @@ async function joinGame() {
     return;
   }
 
-  joinedGameId = selectedGameId;
-  myNickname = data.nickname;
-  const { data: selectedGame, error: selectedGameError } =
-  await supabaseClient
+  const { data: game, error: gameError } = await supabaseClient
     .from("games")
     .select("title")
     .eq("id", selectedGameId)
     .single();
 
-if (selectedGameError) {
-  showMessage("ゲーム名取得エラー：" + selectedGameError.message);
-  return;
-}
-
-updateTopInfo(
-  selectedGame.title,
-  data.team_name,
-  data.team_code,
-  data.nickname
-);
-  let gameCheckTimer = null;
-let countdownTimer = null;
-
-function showGameTab(tab) {
-  const content = document.getElementById("game-tab-content");
-
-  document.querySelectorAll("#game-screen .bottom-nav button")
-    .forEach(button => {
-      button.classList.toggle("active", button.dataset.tab === tab);
-    });
-
-  content.innerHTML = "";
-
-  const titles = {
-    team: "チーム情報",
-    score: "スコア",
-    card: "カード",
-    auth: "認証",
-    map: "マップ"
-  };
-
-  const heading = document.createElement("h3");
-  heading.textContent = titles[tab];
-
-  const description = document.createElement("p");
-
-  const messages = {
-    team: "あなたのチーム：" + currentTeamName +
-      " ／ " + myNickname,
-    score: "スコア機能は次の段階で実装します。",
-    card: "カード機能は次の段階で実装します。",
-    auth: "区の獲得申請・承認機能は次の段階で実装します。",
-    map: "23区マップ機能は次の段階で実装します。"
-  };
-
-  description.textContent = messages[tab];
-
-  content.append(heading, description);
-}
-
-function showGameScreen() {
-  if (countdownTimer) {
-    clearInterval(countdownTimer);
-    countdownTimer = null;
-  }
-
-  if (gameCheckTimer) {
-    clearTimeout(gameCheckTimer);
-    gameCheckTimer = null;
-  }
-
-  document.getElementById("create-section").style.display = "none";
-  document.getElementById("list-section").style.display = "none";
-  document.getElementById("join-section").style.display = "none";
-  document.getElementById("start-section").style.display = "none";
-  document.getElementById("top-info").style.display = "none";
-  document.getElementById("message").style.display = "none";
-
-  document.getElementById("game-screen").style.display = "block";
-
-  document.getElementById("game-heading").textContent =
-    currentGameTitle;
-
-  document.getElementById("game-team").textContent =
-    "チーム：" + currentTeamName;
-
-  document.getElementById("game-player").textContent =
-    "プレイヤー：" + myNickname;
-
-  showGameTab("team");
-}
-
-async function checkGameStatus() {
-  if (!joinedGameId) return;
-
-  const { data: game, error } = await supabaseClient
-    .from("games")
-    .select("title, status, started_at")
-    .eq("id", joinedGameId)
-    .maybeSingle();
-
-  if (error) {
-    showMessage("ゲーム状態取得エラー：" + error.message);
+  if (gameError) {
+    showMessage("ゲーム名取得エラー：" + gameError.message);
     return;
   }
 
-  if (!game) return;
+  joinedGameId = selectedGameId;
+  myNickname = data.nickname;
 
-  currentGameTitle = game.title;
-
-  if (game.status === "finished") {
-    showMessage("このゲームは終了しています。");
-    return;
-  }
-
-  if (game.status === "active" && game.started_at) {
-    const startTime = new Date(game.started_at);
-
-    if (startTime > new Date()) {
-      showMessage(
-        "ゲーム開始まで " +
-        Math.ceil((startTime - new Date()) / 1000) +
-        " 秒です。"
-      );
-
-      gameCheckTimer = setTimeout(checkGameStatus, 250);
-      return;
-    }
-
-    showGameScreen();
-    return;
-  }
-
-  showMessage(
-    game.status === "ready"
-      ? "START受付中です。全員のSTARTを待っています。"
-      : "参加者を待っています。"
-  );
-
-  gameCheckTimer = setTimeout(checkGameStatus, 3000);
-}
-
-function startGameWatcher() {
-  if (gameCheckTimer) clearTimeout(gameCheckTimer);
-  checkGameStatus();
-}
+  updateTopInfo(game.title, data.team_name, data.team_code, myNickname);
 
   hideJoinScreens();
-
   document.getElementById("create-section").style.display = "none";
   document.getElementById("team-settings").style.display = "block";
   document.getElementById("team-name").value = data.team_name;
 
   document.getElementById("my-status").textContent =
-    "参加済み：" + data.nickname + " ／ " +
+    "参加済み：" + myNickname + " ／ " +
     data.team_name + "（" + data.team_code + "）";
 
   showMessage("ゲームに参加しました！");
+  startGameWatcher();
 }
 
 async function renameTeam() {
@@ -571,21 +430,128 @@ async function renameTeam() {
     return;
   }
 
-  const teamCode = document
-    .getElementById("my-status")
-    .textContent.match(/（(.*?)）/);
-
   document.getElementById("my-status").textContent =
     "参加済み：" + myNickname + " ／ " +
-    data.team_name +
-    (teamCode ? "（" + teamCode[1] + "）" : "");
-updateTopInfo(
-  currentGameTitle,
-  data.team_name,
-  currentTeamCode,
-  myNickname
-);
+    data.team_name + "（" + currentTeamCode + "）";
+
+  updateTopInfo(currentGameTitle, data.team_name, currentTeamCode, myNickname);
+
   showMessage("チーム名を変更しました！");
+}
+
+function showGameTab(tab) {
+  const content = document.getElementById("game-tab-content");
+
+  document.querySelectorAll("#game-screen .bottom-nav button")
+    .forEach(button => {
+      button.classList.toggle("active", button.dataset.tab === tab);
+    });
+
+  content.innerHTML = "";
+
+  const titles = {
+    team: "チーム情報",
+    score: "スコア",
+    card: "カード",
+    auth: "認証",
+    map: "マップ"
+  };
+
+  const messages = {
+    team: "あなたのチーム：" + currentTeamName +
+      " ／ " + myNickname,
+    score: "スコア機能は次の段階で実装します。",
+    card: "カード機能は次の段階で実装します。",
+    auth: "区の獲得申請・承認機能は次の段階で実装します。",
+    map: "23区マップ機能は次の段階で実装します。"
+  };
+
+  const heading = document.createElement("h3");
+  heading.textContent = titles[tab];
+
+  const description = document.createElement("p");
+  description.textContent = messages[tab];
+
+  content.append(heading, description);
+}
+
+function showGameScreen() {
+  if (gameCheckTimer) {
+    clearTimeout(gameCheckTimer);
+    gameCheckTimer = null;
+  }
+
+  document.getElementById("create-section").style.display = "none";
+  document.getElementById("list-section").style.display = "none";
+  document.getElementById("join-section").style.display = "none";
+  document.getElementById("start-section").style.display = "none";
+  document.getElementById("top-info").style.display = "none";
+  document.getElementById("message").style.display = "none";
+
+  document.getElementById("game-screen").style.display = "block";
+
+  document.getElementById("game-heading").textContent = currentGameTitle;
+  document.getElementById("game-team").textContent =
+    "チーム：" + currentTeamName;
+  document.getElementById("game-player").textContent =
+    "プレイヤー：" + myNickname;
+
+  showGameTab("team");
+}
+
+async function checkGameStatus() {
+  if (!joinedGameId) return;
+
+  const { data: game, error } = await supabaseClient
+    .from("games")
+    .select("title, status, started_at")
+    .eq("id", joinedGameId)
+    .maybeSingle();
+
+  if (error) {
+    showMessage("ゲーム状態取得エラー：" + error.message);
+    gameCheckTimer = setTimeout(checkGameStatus, 5000);
+    return;
+  }
+
+  if (!game) return;
+
+  currentGameTitle = game.title;
+
+  if (game.status === "finished") {
+    showMessage("このゲームは終了しています。");
+    return;
+  }
+
+  if (game.status === "active" && game.started_at) {
+    const startTime = new Date(game.started_at);
+    const remaining = Math.ceil((startTime - new Date()) / 1000);
+
+    if (remaining > 0) {
+      showMessage("ゲーム開始まで " + remaining + " 秒です。");
+      gameCheckTimer = setTimeout(checkGameStatus, 250);
+      return;
+    }
+
+    showGameScreen();
+    return;
+  }
+
+  showMessage(
+    game.status === "ready"
+      ? "START受付中です。全員のSTARTを待っています。"
+      : "参加者を待っています。"
+  );
+
+  gameCheckTimer = setTimeout(checkGameStatus, 3000);
+}
+
+function startGameWatcher() {
+  if (gameCheckTimer) {
+    clearTimeout(gameCheckTimer);
+  }
+
+  checkGameStatus();
 }
 
 async function startGame() {
@@ -594,14 +560,15 @@ async function startGame() {
     return;
   }
 
-  document.getElementById("start-game").disabled = true;
+  const button = document.getElementById("start-game");
+  button.disabled = true;
 
   const { data, error } = await supabaseClient.rpc("start_game", {
     p_game_id: joinedGameId
   });
 
   if (error) {
-    document.getElementById("start-game").disabled = false;
+    button.disabled = false;
     showMessage("STARTエラー：" + error.message);
     return;
   }
@@ -617,6 +584,7 @@ async function startGame() {
 
   startGameWatcher();
 }
+
 async function restoreParticipation() {
   showMessage("参加情報を確認中...");
 
@@ -632,9 +600,7 @@ async function restoreParticipation() {
   }
 
   if (!participants || participants.length === 0) {
-    showMessage(
-      "参加情報が見つかりません。ユーザーID：" + currentUser.id
-    );
+    showMessage("参加情報が見つかりません。");
     return false;
   }
 
@@ -668,12 +634,8 @@ async function restoreParticipation() {
     joinedGameId = game.id;
     selectedGameId = game.id;
     myNickname = participant.nickname;
-    updateTopInfo(
-  game.title,
-  team.name,
-  team.code,
-  participant.nickname
-);
+
+    updateTopInfo(game.title, team.name, team.code, myNickname);
 
     hideJoinScreens();
     document.getElementById("create-section").style.display = "none";
@@ -691,38 +653,29 @@ async function restoreParticipation() {
       canEdit ? "block" : "none";
 
     document.getElementById("start-game").disabled =
-      game.status === "finished" || game.status === "active";
+      game.status !== "recruiting" && game.status !== "ready";
 
     if (canEdit) {
       document.getElementById("team-name").value = team.name;
     }
 
-    if (game.status === "active") {
-  startGameWatcher();
-} else if (game.status === "finished") {
-  showMessage("このゲームは終了しています。");
-} else {
-  showMessage("参加状態を復元しました！");
-  startGameWatcher();
-}
+    if (game.status === "finished") {
       showMessage("このゲームは終了しています。");
     } else {
-      showMessage("参加状態を復元しました！");
+      startGameWatcher();
     }
 
     return true;
   }
 
-  showMessage(
-    "参加情報はありますが、ゲームまたはチームを取得できませんでした。"
-  );
-
+  showMessage("参加情報はありますが、ゲームまたはチームを取得できませんでした。");
   return false;
 }
 
 async function initializeApp() {
   try {
     const { data, error } = await supabaseClient.auth.getSession();
+
     if (error) throw error;
 
     if (data.session) {
@@ -742,10 +695,11 @@ async function initializeApp() {
     document.getElementById("join-game").onclick = joinGame;
     document.getElementById("start-game").onclick = startGame;
     document.getElementById("rename-team").onclick = renameTeam;
+
     document.querySelectorAll("#game-screen .bottom-nav button")
-  .forEach(button => {
-    button.onclick = () => showGameTab(button.dataset.tab);
-  });
+      .forEach(button => {
+        button.onclick = () => showGameTab(button.dataset.tab);
+      });
 
     const restored = await restoreParticipation();
 
@@ -759,3 +713,4 @@ async function initializeApp() {
 }
 
 initializeApp();
+
