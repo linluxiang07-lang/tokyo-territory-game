@@ -16,7 +16,7 @@ let currentGameTitle = "";
 let currentTeamName = "";
 let currentTeamCode = "";
 let gameCheckTimer = null;
-let gameCheckTimer = null;
+let gameMap = null;
 
 const TEAM_COLORS = {
   red: "#dc2626",
@@ -628,13 +628,12 @@ async function showScoreTab(content) {
   );
 
   const totalText = document.createElement("p");
-  totalText.textContent = "所有されている区の合計：" + total + " / 23区";
+  totalText.textContent = "所有されている区の合計：" + total + " / 21区";
   totalText.style.fontWeight = "bold";
   totalText.style.marginTop = "20px";
 
   content.appendChild(totalText);
 }
-
 
 async function showMapTab(content) {
   content.innerHTML = `
@@ -661,7 +660,13 @@ async function showMapTab(content) {
   const status = document.getElementById("map-status");
 
   if (!window.L || !window.topojson) {
-    status.textContent = "地図ライブラリを読み込めませんでした。ページを再読み込みしてください。";
+    status.textContent =
+      "地図ライブラリを読み込めませんでした。ページを再読み込みしてください。";
+    return;
+  }
+
+  if (!joinedGameId) {
+    status.textContent = "ゲームに参加していません。";
     return;
   }
 
@@ -669,7 +674,8 @@ async function showMapTab(content) {
   gameMap = map;
 
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
 
   const activeWards = [
@@ -724,14 +730,18 @@ async function showMapTab(content) {
         const response = await fetch(url);
 
         if (!response.ok) {
-          throw new Error(`${ward.name}の境界データを取得できません`);
+          throw new Error(
+            `${ward.name}の境界データを取得できません`
+          );
         }
 
         const topology = await response.json();
         const object = topology.objects[`${ward.id}-admin`];
 
         if (!object) {
-          throw new Error(`${ward.name}の地図データ形式が違います`);
+          throw new Error(
+            `${ward.name}の地図データ形式が違います`
+          );
         }
 
         const geojson = topojson.feature(topology, object);
@@ -767,7 +777,9 @@ async function showMapTab(content) {
 
     allLayers.addTo(map);
 
-    const failed = results.filter(result => result.status === "rejected");
+    const failed = results.filter(
+      result => result.status === "rejected"
+    );
 
     if (allLayers.getLayers().length > 0) {
       map.fitBounds(allLayers.getBounds(), {
@@ -779,14 +791,16 @@ async function showMapTab(content) {
       status.textContent =
         `マップを表示しました。一部の区の読み込みに失敗しました（${failed.length}区）。`;
     } else {
-      status.textContent = "マップを読み込みました。区をタップすると所有チームを確認できます。";
+      status.textContent =
+        "マップを読み込みました。区をタップすると所有チームを確認できます。";
     }
 
     setTimeout(() => map.invalidateSize(), 150);
 
   } catch (error) {
     console.error(error);
-    status.textContent = "マップの読み込みに失敗しました：" + error.message;
+    status.textContent =
+      "マップの読み込みに失敗しました：" + error.message;
   }
 }
 
@@ -820,14 +834,15 @@ async function showGameTab(tab) {
     await showScoreTab(content);
     return;
   }
-　if (tab === "map") {
-  await showMapTab(content);
-  return;
-}
+
+  if (tab === "map") {
+    await showMapTab(content);
+    return;
+  }
+
   const messages = {
     card: "カード機能は次に実装します。",
-    auth: "認証機能は次に実装します。",
-    map: "マップ機能は次に実装します。"
+    auth: "認証機能は次に実装します。"
   };
 
   const message = document.createElement("p");
@@ -885,7 +900,9 @@ async function checkGameStatus() {
 
   if (game.status === "active" && game.started_at) {
     const startTime = new Date(game.started_at);
-    const remaining = Math.ceil((startTime - new Date()) / 1000);
+    const remaining = Math.ceil(
+      (startTime - new Date()) / 1000
+    );
 
     if (remaining > 0) {
       showMessage("ゲーム開始まで " + remaining + " 秒です。");
@@ -1028,7 +1045,9 @@ async function restoreParticipation() {
     return true;
   }
 
-  showMessage("参加情報はありますが、ゲームまたはチームを取得できませんでした。");
+  showMessage(
+    "参加情報はありますが、ゲームまたはチームを取得できませんでした。"
+  );
   return false;
 }
 
@@ -1073,4 +1092,3 @@ async function initializeApp() {
 }
 
 initializeApp();
-
