@@ -759,34 +759,241 @@ async function showMapTab(content) {
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
-
+    
   const activeWards = [
-    { id: "suginami", name: "杉並区" },
-    { id: "shinjuku", name: "新宿区" },
-    { id: "chuo", name: "中央区" },
-    { id: "meguro", name: "目黒区" },
-    { id: "ota", name: "大田区" },
-
-    { id: "nerima", name: "練馬区" },
-    { id: "itabashi", name: "板橋区" },
-    { id: "shibuya", name: "渋谷区" },
-    { id: "koto", name: "江東区" },
-    { id: "edogawa", name: "江戸川区" },
-
-    { id: "kita", name: "北区" },
-    { id: "adachi", name: "足立区" },
-    { id: "arakawa", name: "荒川区" },
-    { id: "taito", name: "台東区" },
-    { id: "minato", name: "港区" },
-
-    { id: "nakano", name: "中野区" },
-    { id: "toshima", name: "豊島区" },
-    { id: "bunkyo", name: "文京区" },
-    { id: "shinagawa", name: "品川区" },
-    { id: "sumida", name: "墨田区" },
-
-    { id: "chiyoda", name: "千代田区" }
+    {
+      id: "ota",
+      name: "大田区",
+      points: [
+        ["大田区立郷土博物館", "西馬込駅から徒歩7分"],
+        ["西二稲荷", "西馬込駅から徒歩4分"],
+        ["高野山真言宗 準別格本山 陽岳山円乗院", "西馬込駅から徒歩6分"],
+        ["池上梅園", "西馬込駅から徒歩10分"],
+        ["馬込アートギャラリー", "西馬込駅から徒歩10分"]
+      ]
+    },
+    {
+      id: "meguro",
+      name: "目黒区",
+      points: [
+        ["郷さくら美術館", "中目黒駅から徒歩4分"],
+        ["中目黒GT", "中目黒駅から徒歩1分"],
+        ["中目黒八幡神社", "中目黒駅から徒歩8分"],
+        ["第六天社", "中目黒駅から徒歩2分"],
+        ["中目黒公園", "中目黒駅から徒歩11分"]
+      ]
+    },
+    {
+      id: "shinagawa",
+      name: "品川区",
+      points: [
+        ["蛇窪神社", "中延駅から徒歩9分"],
+        ["戸越八幡神社", "戸越駅から徒歩5分"],
+        ["警察博物館", "五反田駅から徒歩10分"],
+        ["誕生八幡神社", "目黒駅から徒歩2分"],
+        ["戸越銀座商店街", "戸越駅から徒歩2分"]
+      ]
+    },
+    {
+      id: "shibuya",
+      name: "渋谷区",
+      points: [
+        ["代々木八幡宮", "代々木公園駅から徒歩5分"],
+        ["宮下パーク", "渋谷駅から徒歩3分"],
+        ["渋谷スクランブル交差点", "渋谷駅から徒歩1分"],
+        ["恵比須神社", "恵比寿駅から徒歩2分"],
+        ["代々木公園", "代々木公園駅から徒歩3分"]
+      ]
+    },
+    {
+      id: "minato",
+      name: "港区",
+      points: [
+        ["東京タワー", "赤羽橋駅から徒歩10分"],
+        ["虎ノ門ヒルズ", "虎ノ門ヒルズ駅から徒歩1分"],
+        ["麻布台ヒルズ", "神谷町駅から徒歩6分"],
+        ["芝公園", "芝公園駅から徒歩7分"],
+        ["国立新美術館", "乃木坂駅から徒歩1分"]
+      ]
+    },
+    {
+      id: "shinjuku",
+      name: "新宿区",
+      points: [
+        ["東京都庁", "都庁前駅直結"],
+        ["伊勢丹新宿店", "新宿三丁目駅から徒歩1分"],
+        ["花園神社", "新宿三丁目駅から徒歩1分"],
+        ["赤城神社", "神楽坂駅から徒歩1分"],
+        ["新宿御苑", "新宿御苑前駅から徒歩5分"]
+      ]
+    },
+    {
+      id: "chuo",
+      name: "中央区",
+      points: [
+        ["歌舞伎座", "東銀座駅直結"],
+        ["銀座和光本館", "銀座駅から徒歩1分"],
+        ["日本橋三越本店", "三越前駅直結"],
+        ["日本橋", "三越前駅から徒歩1分"],
+        ["築地場外市場", "築地駅・築地市場駅から徒歩1分"]
+      ]
+    },
+    {
+      id: "koto",
+      name: "江東区",
+      points: [
+        ["富岡八幡宮", "門前仲町駅から徒歩3分"],
+        ["成田山東京別院深川不動堂", "門前仲町駅から徒歩2分"],
+        ["アーバンドックららぽーと豊洲", "豊洲駅から徒歩3分"],
+        ["清澄庭園", "清澄白河駅から徒歩3分"],
+        ["深川江戸資料館", "清澄白河駅から徒歩3分"]
+      ]
+    },
+    {
+      id: "edogawa",
+      name: "江戸川区",
+      points: [
+        ["地下鉄博物館", "葛西駅から徒歩1分"],
+        ["タワーホール船堀", "船堀駅から徒歩1分"],
+        ["しのざき文化プラザ", "篠崎駅から徒歩2分"],
+        ["天然温泉鶴の湯", "船堀駅から徒歩5分"],
+        ["総合レクリエーション公園", "西葛西駅から徒歩7分"]
+      ]
+    },
+    {
+      id: "sumida",
+      name: "墨田区",
+      points: [
+        ["東京スカイツリー・東京ソラマチ", "押上駅直結"],
+        ["江戸東京博物館", "両国駅から徒歩1分"],
+        ["アサヒグループ本社ビル", "本所吾妻橋駅から徒歩3分"],
+        ["すみだ水族館", "押上駅から徒歩5分"],
+        ["両国国技館", "両国駅から徒歩5分"]
+      ]
+    },
+    {
+      id: "taito",
+      name: "台東区",
+      points: [
+        ["浅草寺・雷門", "浅草駅から徒歩1分"],
+        ["浅草文化観光センター", "浅草駅から徒歩1分"],
+        ["アメヤ横丁", "上野広小路駅・上野御徒町駅から徒歩1分"],
+        ["上野恩賜公園", "上野駅から徒歩2分"],
+        ["仲見世商店街", "浅草駅から徒歩2分"]
+      ]
+    },
+    {
+      id: "arakawa",
+      name: "荒川区",
+      points: [
+        ["ムーブ町屋", "町屋駅直結"],
+        ["西日暮里公園", "西日暮里駅から徒歩2分"],
+        ["小塚原回向院", "南千住駅から徒歩3分"],
+        ["延命寺", "南千住駅から徒歩3分"],
+        ["諏方神社", "西日暮里駅から徒歩3分"]
+      ]
+    },
+    {
+      id: "bunkyo",
+      name: "文京区",
+      points: [
+        ["六義園", "駒込駅から徒歩7分"],
+        ["筑波大学付属小学校", "茗荷谷駅から徒歩8分"],
+        ["ファーブル昆虫館", "本駒込駅から徒歩10分"],
+        ["ホテル椿山荘東京", "江戸川橋駅から徒歩10分"],
+        ["東京大学総合研究博物館", "本郷三丁目駅から徒歩6分"]
+      ]
+    },
+    {
+      id: "nerima",
+      name: "練馬区",
+      points: [
+        ["ワーナー・ブラザース", "豊島園駅から徒歩5分"],
+        ["平成ツツジ公園", "練馬駅から徒歩1分"],
+        ["練馬区役所展望ロビー", "練馬駅から徒歩5分"],
+        ["練馬白山（稲荷）神社", "豊島園駅から徒歩3分"],
+        ["練馬区立向山庭園", "豊島園駅から徒歩6分"]
+      ]
+    },
+    {
+      id: "chiyoda",
+      name: "千代田区",
+      points: [
+        ["国会議事堂", "永田町駅から徒歩1分"],
+        ["神田明神", "御茶ノ水駅から徒歩5分"],
+        ["東京大神宮", "飯田橋駅から徒歩5分"],
+        ["皇居", "大手町駅から徒歩5分"],
+        ["日比谷公園", "日比谷駅から徒歩1分"]
+      ]
+    },
+    {
+      id: "adachi",
+      name: "足立区",
+      points: [
+        ["東京武道館", "綾瀬駅から徒歩5分"],
+        ["東綾瀬公園", "北綾瀬駅から徒歩6分"],
+        ["西綾瀬稲荷神社", "綾瀬駅から徒歩7分"],
+        ["千住神社", "北千住駅から徒歩10分"],
+        ["宿場町通り", "北千住駅から徒歩3分"]
+      ]
+    },
+    {
+      id: "suginami",
+      name: "杉並区",
+      points: [
+        ["蚕糸の森公園", "東高円寺駅から徒歩1分"],
+        ["杉並区役所", "南阿佐ケ谷駅から徒歩1分"],
+        ["阿佐谷パールセンター", "南阿佐ケ谷駅から徒歩1分"],
+        ["大法寺", "東高円寺駅から徒歩1分"],
+        ["荻窪タウンセブン・ルミネ荻窪", "荻窪駅直結"]
+      ]
+    },
+    {
+      id: "itabashi",
+      name: "板橋区",
+      points: [
+        ["高島平団地", "高島平駅から徒歩1分"],
+        ["仲宿商店街", "板橋区役所前駅から徒歩1分"],
+        ["見次公園", "志村坂上駅から徒歩4分"],
+        ["縁切榎", "板橋本町駅から徒歩5分"],
+        ["板橋区立熱帯環境植物館", "高島平駅から徒歩7分"]
+      ]
+    },
+    {
+      id: "nakano",
+      name: "中野区",
+      points: [
+        ["中野サンモール商店街", "中野駅から徒歩1分"],
+        ["鍋屋横丁", "新中野駅から徒歩1分"],
+        ["ポレポレ東中野", "東中野駅から徒歩1分"],
+        ["中野ブロードウェイ", "中野駅から徒歩5分"],
+        ["宝仙寺", "中野坂上駅から徒歩5分"]
+      ]
+    },
+    {
+      id: "kita",
+      name: "北区",
+      points: [
+        ["紙の博物館", "王子駅から徒歩4分"],
+        ["あすかパークレール", "王子駅から徒歩4分"],
+        ["お札と切手の博物館", "王子駅から徒歩3分"],
+        ["旧古河庭園大谷美術館", "西ヶ原駅から徒歩5分"],
+        ["国立印刷局", "西ケ原駅から徒歩2分"]
+      ]
+    },
+    {
+      id: "toshima",
+      name: "豊島区",
+      points: [
+        ["ちいかわパーク", "池袋駅から徒歩6分"],
+        ["東京芸術劇場", "池袋駅から徒歩2分"],
+        ["サンシャイン水族館", "向原駅から徒歩9分"],
+        ["早稲田大学西早稲田キャンパス", "西早稲田駅から徒歩1分"],
+        ["早稲田大学早稲田キャンパス", "早稲田駅から徒歩4分"]
+      ]
+    }
   ];
+
 
   try {
     const { data: ownership, error } =
@@ -840,19 +1047,57 @@ async function showMapTab(content) {
           }
         });
 
+
         const popup = document.createElement("div");
-        const title = document.createElement("strong");
-        const detail = document.createElement("p");
+        popup.style.minWidth = "220px";
 
+        const title = document.createElement("h3");
         title.textContent = ward.name;
-        detail.textContent = owner
-          ? `所有チーム：${owner.team_name}`
-          : "未所有";
+        title.style.margin = "0 0 8px";
 
-        popup.appendChild(title);
-        popup.appendChild(detail);
+        const detail = document.createElement("p");
+        detail.textContent = owner
+          ? `占領チーム：${owner.team_name}`
+          : "占領チーム：未所有";
+
+        detail.style.margin = "0 0 12px";
+        detail.style.fontWeight = "bold";
+        detail.style.color = owner
+          ? (TEAM_COLORS[owner.team_code] || "#333")
+          : "#666";
+
+        const pointHeading = document.createElement("strong");
+        pointHeading.textContent = "〈強奪ポイント〉";
+
+        const pointList = document.createElement("ol");
+        pointList.style.paddingLeft = "22px";
+        pointList.style.margin = "8px 0 0";
+
+        (ward.points || []).forEach(point => {
+          const item = document.createElement("li");
+          item.style.marginBottom = "8px";
+
+          const pointName = document.createElement("strong");
+          pointName.textContent = point[0];
+
+          const access = document.createElement("div");
+          access.textContent = point[1];
+          access.style.fontSize = "12px";
+          access.style.color = "#666";
+
+          item.append(pointName, access);
+          pointList.appendChild(item);
+        });
+
+        popup.append(
+          title,
+          detail,
+          pointHeading,
+          pointList
+        );
 
         layer.bindPopup(popup);
+
         layer.addTo(allLayers);
       })
     );
