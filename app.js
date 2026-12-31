@@ -10,6 +10,7 @@ const supabaseClient = window.supabase.createClient(
 let currentUser = null;
 let selectedGameId = null;
 let joinedGameId = null;
+let myNickname = "";
 
 const app = document.createElement("main");
 app.id = "game-app";
@@ -88,8 +89,16 @@ app.innerHTML = `
 
   <section id="start-section">
     <h3>ゲーム開始</h3>
-    <div id="my-status" class="status">まだゲームに参加していません。</div>
-    <button id="start-game">START</button>
+<div id="my-status" class="status">まだゲームに参加していません。</div>
+
+<div id="team-settings" style="display:none;">
+  <h3>チーム設定</h3>
+  <p>チーム名を変更できます（1〜20文字）。</p>
+  <input id="team-name" maxlength="20" placeholder="新しいチーム名">
+  <button id="rename-team" class="secondary">チーム名を変更する</button>
+</div>
+
+<button id="start-game">START</button>
   </section>
 
   <p id="message" class="status">準備中...</p>
@@ -211,6 +220,9 @@ async function createGame() {
 
   joinedGameId = gameId;
   selectedGameId = gameId;
+  myNickname = joinData.nickname;
+document.getElementById("team-settings").style.display = "block";
+document.getElementById("team-name").value = joinData.team_name;
 
   hideJoinScreens();
 
@@ -248,6 +260,9 @@ async function joinGame() {
   }
 
   joinedGameId = selectedGameId;
+  myNickname = data.nickname;
+document.getElementById("team-settings").style.display = "block";
+document.getElementById("team-name").value = data.team_name;
 
   hideJoinScreens();
 
@@ -257,7 +272,40 @@ async function joinGame() {
 
   showMessage("ゲームに参加しました！");
 }
+async function renameTeam() {
+  if (!joinedGameId) {
+    showMessage("ゲームに参加していません。");
+    return;
+  }
 
+  const name = document.getElementById("team-name").value.trim();
+
+  if (!name || name.length > 20) {
+    showMessage("チーム名は1〜20文字にしてください。");
+    return;
+  }
+
+  const { data, error } = await supabaseClient.rpc("rename_my_team", {
+    p_game_id: joinedGameId,
+    p_name: name
+  });
+
+  if (error) {
+    showMessage("チーム名変更エラー：" + error.message);
+    return;
+  }
+
+  const status = document.getElementById("my-status");
+  const oldStatus = status.textContent;
+  const teamCode = oldStatus.match(/（(.*?)）/);
+
+  status.textContent =
+    "参加済み：" + myNickname + " ／ " +
+    data.team_name +
+    (teamCode ? "（" + teamCode[1] + "）" : "");
+
+  showMessage("チーム名を変更しました！");
+}
 async function startGame() {
   if (!joinedGameId) {
     showMessage("先にゲームへ参加してください。");
@@ -310,6 +358,7 @@ async function initializeApp() {
     document.getElementById("refresh-games").onclick = loadGames;
     document.getElementById("join-game").onclick = joinGame;
     document.getElementById("start-game").onclick = startGame;
+    document.getElementById("rename-team").onclick = renameTeam;
 
     await loadGames();
     showMessage("準備完了！");
