@@ -194,6 +194,9 @@ async function createGame() {
 
   document.getElementById("selected-game").textContent =
     "参加中：" + title;
+document.getElementById("game-list").parentElement.style.display = "none";
+document.getElementById("nickname").parentElement.style.display = "none";
+document.getElementById("join-game").style.display = "none";
 
   document.getElementById("my-status").textContent =
     "参加済み：" + joinData.nickname + " ／ " +
@@ -228,6 +231,9 @@ async function joinGame() {
   }
 
   joinedGameId = selectedGameId;
+document.getElementById("game-list").parentElement.style.display = "none";
+document.getElementById("nickname").parentElement.style.display = "none";
+document.getElementById("join-game").style.display = "none";
   currentGameId = selectedGameId;
   localStorage.setItem("currentGameId", currentGameId);
 
