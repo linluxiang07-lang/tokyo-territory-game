@@ -277,9 +277,6 @@ async function loadGames() {
 
 
   joinedGameId = selectedGameId;
-document.getElementById("game-list").parentElement.style.display = "none";
-document.getElementById("nickname").parentElement.style.display = "none";
-document.getElementById("join-game").style.display = "none";
   currentGameId = selectedGameId;
   localStorage.setItem("currentGameId", currentGameId);
 
