@@ -16,6 +16,7 @@ let currentGameTitle = "";
 let currentTeamName = "";
 let currentTeamCode = "";
 let gameCheckTimer = null;
+let gameCheckTimer = null;
 
 const TEAM_COLORS = {
   red: "#dc2626",
@@ -634,6 +635,161 @@ async function showScoreTab(content) {
   content.appendChild(totalText);
 }
 
+
+async function showMapTab(content) {
+  content.innerHTML = `
+    <h2>陣取りマップ</h2>
+    <p id="map-status">マップを読み込んでいます...</p>
+    <div id="territory-map" style="
+      width: 100%;
+      height: 65vh;
+      min-height: 400px;
+      border-radius: 12px;
+      margin-top: 12px;
+      z-index: 1;
+    "></div>
+    <p style="font-size:12px;color:#666;margin-top:8px;">
+      境界データ：© OpenStreetMap contributors（ODbL 1.0）
+    </p>
+  `;
+
+  if (gameMap) {
+    gameMap.remove();
+    gameMap = null;
+  }
+
+  const status = document.getElementById("map-status");
+
+  if (!window.L || !window.topojson) {
+    status.textContent = "地図ライブラリを読み込めませんでした。ページを再読み込みしてください。";
+    return;
+  }
+
+  const map = L.map("territory-map").setView([35.68, 139.75], 10);
+  gameMap = map;
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  const activeWards = [
+    { id: "suginami", name: "杉並区" },
+    { id: "shinjuku", name: "新宿区" },
+    { id: "chuo", name: "中央区" },
+    { id: "meguro", name: "目黒区" },
+    { id: "ota", name: "大田区" },
+
+    { id: "nerima", name: "練馬区" },
+    { id: "itabashi", name: "板橋区" },
+    { id: "shibuya", name: "渋谷区" },
+    { id: "koto", name: "江東区" },
+    { id: "edogawa", name: "江戸川区" },
+
+    { id: "kita", name: "北区" },
+    { id: "adachi", name: "足立区" },
+    { id: "arakawa", name: "荒川区" },
+    { id: "taito", name: "台東区" },
+    { id: "minato", name: "港区" },
+
+    { id: "nakano", name: "中野区" },
+    { id: "toshima", name: "豊島区" },
+    { id: "bunkyo", name: "文京区" },
+    { id: "shinagawa", name: "品川区" },
+    { id: "sumida", name: "墨田区" },
+
+    { id: "chiyoda", name: "千代田区" }
+  ];
+
+  try {
+    const { data: ownership, error } =
+      await supabaseClient.rpc("get_game_map", {
+        p_game_id: joinedGameId
+      });
+
+    if (error) throw error;
+
+    const ownerMap = new Map();
+
+    (ownership || []).forEach(item => {
+      ownerMap.set(item.ward_id, item);
+    });
+
+    const allLayers = L.featureGroup();
+
+    const results = await Promise.allSettled(
+      activeWards.map(async ward => {
+        const url =
+          `https://cdn.jsdelivr.net/gh/hwcharlton/geo-data@v1.0.0/packs/${ward.id}/admin/low.topo.json`;
+
+        const response = await fetch(url);
+
+        if (!response.ok) {
+          throw new Error(`${ward.name}の境界データを取得できません`);
+        }
+
+        const topology = await response.json();
+        const object = topology.objects[`${ward.id}-admin`];
+
+        if (!object) {
+          throw new Error(`${ward.name}の地図データ形式が違います`);
+        }
+
+        const geojson = topojson.feature(topology, object);
+        const owner = ownerMap.get(ward.id);
+
+        const layer = L.geoJSON(geojson, {
+          style: {
+            color: "#334155",
+            weight: 1.5,
+            fillColor: owner
+              ? (TEAM_COLORS[owner.team_code] || "#d1d5db")
+              : "#d1d5db",
+            fillOpacity: 0.75
+          }
+        });
+
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        const detail = document.createElement("p");
+
+        title.textContent = ward.name;
+        detail.textContent = owner
+          ? `所有チーム：${owner.team_name}`
+          : "未所有";
+
+        popup.appendChild(title);
+        popup.appendChild(detail);
+
+        layer.bindPopup(popup);
+        layer.addTo(allLayers);
+      })
+    );
+
+    allLayers.addTo(map);
+
+    const failed = results.filter(result => result.status === "rejected");
+
+    if (allLayers.getLayers().length > 0) {
+      map.fitBounds(allLayers.getBounds(), {
+        padding: [10, 10]
+      });
+    }
+
+    if (failed.length > 0) {
+      status.textContent =
+        `マップを表示しました。一部の区の読み込みに失敗しました（${failed.length}区）。`;
+    } else {
+      status.textContent = "マップを読み込みました。区をタップすると所有チームを確認できます。";
+    }
+
+    setTimeout(() => map.invalidateSize(), 150);
+
+  } catch (error) {
+    console.error(error);
+    status.textContent = "マップの読み込みに失敗しました：" + error.message;
+  }
+}
+
 async function showGameTab(tab) {
   document.querySelectorAll(
     "#game-screen .bottom-nav button"
@@ -664,7 +820,10 @@ async function showGameTab(tab) {
     await showScoreTab(content);
     return;
   }
-
+　if (tab === "map") {
+  await showMapTab(content);
+  return;
+}
   const messages = {
     card: "カード機能は次に実装します。",
     auth: "認証機能は次に実装します。",
