@@ -440,17 +440,27 @@ async function renameTeam() {
 }
 
 
+
 async function showGameTab(tab) {
-  document.querySelectorAll(".game-tab").forEach(button => {
-    button.classList.toggle("active", button.dataset.tab === tab);
+  document.querySelectorAll(
+    "#game-screen .bottom-nav button"
+  ).forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.tab === tab
+    );
   });
 
-  const content = document.getElementById("game-content");
+  const content = document.getElementById("game-tab-content");
   const topInfo = document.getElementById("top-info");
 
-if (topInfo) {
-  topInfo.style.display = tab === "team" ? "block" : "none";
-}
+  if (!content) return;
+
+  if (topInfo) {
+    topInfo.style.display =
+      tab === "team" ? "block" : "none";
+  }
+
   content.innerHTML = "";
 
   if (tab === "team") {
@@ -468,7 +478,8 @@ if (topInfo) {
     );
 
     if (error) {
-      status.textContent = "メンバー取得エラー：" + error.message;
+      status.textContent =
+        "メンバー取得エラー：" + error.message;
       return;
     }
 
@@ -483,26 +494,29 @@ if (topInfo) {
 
     const teamName = document.createElement("h3");
     teamName.textContent = data[0].team_name;
-    content.appendChild(teamName);
+
+    const count = document.createElement("p");
+    count.textContent = "参加人数：" + data.length + "人";
+
+    content.append(teamName, count);
 
     data.forEach((member, index) => {
       const card = document.createElement("div");
       card.className = "member-card";
-
-      const number = document.createElement("span");
-      number.textContent = `${index + 1}. `;
+      card.style.padding = "12px";
+      card.style.margin = "8px 0";
+      card.style.border = "1px solid #ddd";
+      card.style.borderRadius = "8px";
 
       const nickname = document.createElement("strong");
-      nickname.textContent = member.nickname;
-
-      card.append(number, nickname);
+      nickname.textContent =
+        `${index + 1}. ${member.nickname}`;
 
       if (member.nickname === myNickname) {
-        const you = document.createElement("span");
-        you.textContent = " （あなた）";
-        card.appendChild(you);
+        nickname.textContent += " （あなた）";
       }
 
+      card.appendChild(nickname);
       content.appendChild(card);
     });
 
@@ -520,6 +534,7 @@ if (topInfo) {
   message.textContent = messages[tab] || "";
   content.appendChild(message);
 }
+
 
 function showGameScreen() {
   if (gameCheckTimer) {
