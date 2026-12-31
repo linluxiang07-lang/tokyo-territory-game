@@ -1327,8 +1327,12 @@ async function showMapTab(content) {
         pointHeading.textContent = "〈強奪ポイント〉";
 
         const pointList = document.createElement("ol");
-        pointList.style.paddingLeft = "22px";
-        pointList.style.margin = "8px 0 0";
+pointList.style.paddingLeft = "22px";
+pointList.style.margin = "8px 0 0";
+pointList.style.maxHeight = "250px";
+pointList.style.overflowY = "auto";
+pointList.style.overflowX = "hidden";
+pointList.style.paddingRight = "8px";
 
         ward.points.forEach(point => {
           const item = document.createElement("li");
