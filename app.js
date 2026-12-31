@@ -575,6 +575,88 @@ async function showTeamTab(content) {
     card.append(number, info);
     content.appendChild(card);
   });
+    // ゲーム退出ボタン
+  const leaveButton = document.createElement("button");
+  leaveButton.textContent = "ゲームから退出する";
+  leaveButton.className = "secondary";
+  leaveButton.style.background = "#dc2626";
+  leaveButton.style.marginTop = "25px";
+
+  leaveButton.onclick = async () => {
+    const confirmed = confirm(
+      "本当にこのゲームから退出しますか？\n\n退出すると参加者一覧から削除されます。"
+    );
+
+    if (!confirmed) return;
+
+    leaveButton.disabled = true;
+    leaveButton.textContent = "退出処理中...";
+
+    const { data, error } = await supabaseClient.rpc(
+      "leave_game",
+      { p_game_id: joinedGameId }
+    );
+
+    if (error) {
+      alert("退出できませんでした：" + error.message);
+      leaveButton.disabled = false;
+      leaveButton.textContent = "ゲームから退出する";
+      return;
+    }
+
+    // タイマー停止
+    if (gameCheckTimer) {
+      clearTimeout(gameCheckTimer);
+      gameCheckTimer = null;
+    }
+
+    // マップを破棄
+    if (gameMap) {
+      gameMap.remove();
+      gameMap = null;
+    }
+
+    // 参加情報をリセット
+    joinedGameId = null;
+    selectedGameId = null;
+    myNickname = "";
+    currentGameTitle = "";
+    currentTeamName = "";
+    currentTeamCode = "";
+
+    // ゲーム画面を閉じる
+    document.getElementById("game-screen").style.display = "none";
+
+    // 参加前の画面に戻す
+    document.getElementById("create-section").style.display = "block";
+    document.getElementById("list-section").style.display = "block";
+    document.getElementById("join-section").style.display = "block";
+    document.getElementById("start-section").style.display = "block";
+    document.getElementById("team-settings").style.display = "none";
+    document.getElementById("top-info").style.display = "block";
+    document.getElementById("message").style.display = "block";
+
+    document.getElementById("selected-game").textContent =
+      "ゲームを選択してください。";
+
+    document.getElementById("my-status").textContent =
+      "まだゲームに参加していません。";
+
+    document.getElementById("top-info").innerHTML =
+      "<p>参加ゲーム：未参加</p>" +
+      "<p class='top-team'>あなたのチーム：未参加</p>" +
+      "<p>ニックネーム：未参加</p>";
+
+    document.getElementById("start-game").disabled = false;
+    document.getElementById("nickname").value = "";
+
+    showMessage("ゲームから退出しました。");
+
+    // ゲーム一覧を再取得
+    await loadGames();
+  };
+
+  content.appendChild(leaveButton);
 }
 
 async function showScoreTab(content) {
