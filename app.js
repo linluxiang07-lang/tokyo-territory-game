@@ -441,6 +441,7 @@ async function renameTeam() {
 
 
 
+
 async function showGameTab(tab) {
   document.querySelectorAll(
     "#game-screen .bottom-nav button"
@@ -464,13 +465,13 @@ async function showGameTab(tab) {
   content.innerHTML = "";
 
   if (tab === "team") {
-    const heading = document.createElement("h2");
-    heading.textContent = "チームメンバー";
+    const colors = {
+      red: "#dc2626",
+      blue: "#2563eb",
+      green: "#16a34a"
+    };
 
-    const status = document.createElement("p");
-    status.textContent = "メンバーを読み込み中...";
-
-    content.append(heading, status);
+    const color = colors[currentTeamCode] || "#555";
 
     const { data, error } = await supabaseClient.rpc(
       "get_my_team_members",
@@ -478,45 +479,89 @@ async function showGameTab(tab) {
     );
 
     if (error) {
-      status.textContent =
+      content.textContent =
         "メンバー取得エラー：" + error.message;
       return;
     }
 
-    content.innerHTML = "";
-    content.appendChild(heading);
+    const members = data || [];
 
-    if (!data || data.length === 0) {
-      status.textContent = "メンバーがいません。";
-      content.appendChild(status);
+    // チームヘッダー
+    const header = document.createElement("div");
+    header.style.background = color;
+    header.style.color = "white";
+    header.style.padding = "20px";
+    header.style.borderRadius = "14px";
+    header.style.marginBottom = "18px";
+
+    const teamTitle = document.createElement("h2");
+    teamTitle.textContent = currentTeamName;
+    teamTitle.style.margin = "0 0 8px";
+
+    const count = document.createElement("p");
+    count.textContent = "メンバー " + members.length + "人";
+    count.style.margin = "0";
+
+    header.append(teamTitle, count);
+
+    // メンバー一覧タイトル
+    const heading = document.createElement("h3");
+    heading.textContent = "参加メンバー";
+    heading.style.marginBottom = "12px";
+
+    content.append(header, heading);
+
+    if (members.length === 0) {
+      const empty = document.createElement("p");
+      empty.textContent = "メンバーがいません。";
+      content.appendChild(empty);
       return;
     }
 
-    const teamName = document.createElement("h3");
-    teamName.textContent = data[0].team_name;
-
-    const count = document.createElement("p");
-    count.textContent = "参加人数：" + data.length + "人";
-
-    content.append(teamName, count);
-
-    data.forEach((member, index) => {
+    // メンバーカード
+    members.forEach((member, index) => {
       const card = document.createElement("div");
-      card.className = "member-card";
-      card.style.padding = "12px";
-      card.style.margin = "8px 0";
-      card.style.border = "1px solid #ddd";
-      card.style.borderRadius = "8px";
+
+      card.style.display = "flex";
+      card.style.alignItems = "center";
+      card.style.gap = "12px";
+      card.style.padding = "14px";
+      card.style.marginBottom = "10px";
+      card.style.background = "#fff";
+      card.style.border = "1px solid #e5e7eb";
+      card.style.borderLeft = "5px solid " + color;
+      card.style.borderRadius = "10px";
+
+      const number = document.createElement("div");
+      number.textContent = String(index + 1);
+      number.style.width = "30px";
+      number.style.height = "30px";
+      number.style.display = "flex";
+      number.style.alignItems = "center";
+      number.style.justifyContent = "center";
+      number.style.borderRadius = "50%";
+      number.style.background = color;
+      number.style.color = "white";
+      number.style.fontWeight = "bold";
+      number.style.flexShrink = "0";
+
+      const info = document.createElement("div");
 
       const nickname = document.createElement("strong");
-      nickname.textContent =
-        `${index + 1}. ${member.nickname}`;
+      nickname.textContent = member.nickname;
 
-      if (member.nickname === myNickname) {
-        nickname.textContent += " （あなた）";
-      }
+      const detail = document.createElement("p");
+      detail.textContent =
+        member.nickname === myNickname
+          ? "あなた"
+          : "チームメンバー";
 
-      card.appendChild(nickname);
+      detail.style.margin = "4px 0 0";
+      detail.style.fontSize = "12px";
+      detail.style.color = "#666";
+
+      info.append(nickname, detail);
+      card.append(number, info);
       content.appendChild(card);
     });
 
