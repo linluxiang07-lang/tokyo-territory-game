@@ -446,6 +446,11 @@ async function showGameTab(tab) {
   });
 
   const content = document.getElementById("game-content");
+  const topInfo = document.getElementById("top-info");
+
+if (topInfo) {
+  topInfo.style.display = tab === "team" ? "block" : "none";
+}
   content.innerHTML = "";
 
   if (tab === "team") {
