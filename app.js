@@ -207,28 +207,74 @@ document.getElementById("join-game").style.display = "none";
 }
 
 
-async function joinGame() {
-  if (!selectedGameId) {
-    showMessage("先に参加するゲームを選択してください。");
-    return;
-  }
+async function loadGames() {
+  const list = document.getElementById("game-list");
+  list.textContent = "読み込み中...";
 
-  const nickname = document.getElementById("nickname").value.trim();
+  const now = new Date();
 
-  if (!nickname) {
-    showMessage("ニックネームを入力してください。");
-    return;
-  }
+  // 日本時間の年月日と時刻を取得
+  const japanTime = new Date(
+    now.toLocaleString("en-US", { timeZone: "Asia/Tokyo" })
+  );
 
-  const { data, error } = await supabaseClient.rpc("join_game", {
-    p_game_id: selectedGameId,
-    p_nickname: nickname
-  });
+  const today = [
+    japanTime.getFullYear(),
+    String(japanTime.getMonth() + 1).padStart(2, "0"),
+    String(japanTime.getDate()).padStart(2, "0")
+  ].join("-");
+
+  const currentHour = japanTime.getHours();
+
+  const { data, error } = await supabaseClient
+    .from("games")
+    .select("id, title, game_date, status")
+    .eq("status", "recruiting")
+    .order("game_date");
 
   if (error) {
-    showMessage("参加エラー：" + error.message);
+    list.textContent = "一覧取得エラー：" + error.message;
     return;
   }
+
+  list.innerHTML = "";
+
+  const availableGames = (data || []).filter(game => {
+    if (game.game_date < today) return false;
+    if (game.game_date === today && currentHour >= 17) return false;
+    return true;
+  });
+
+  if (availableGames.length === 0) {
+    list.textContent = "現在、参加できるゲームはありません。";
+    return;
+  }
+
+  availableGames.forEach(game => {
+    const card = document.createElement("div");
+    card.className = "game-card";
+
+    const title = document.createElement("strong");
+    title.textContent = game.title;
+
+    const date = document.createElement("p");
+    date.textContent = "開催日：" + game.game_date;
+
+    const button = document.createElement("button");
+    button.textContent = "このゲームを選択";
+
+    button.onclick = () => {
+      selectedGameId = game.id;
+      document.getElementById("selected-game").textContent =
+        "選択中：" + game.title;
+      showMessage("参加するゲームを選択しました。");
+    };
+
+    card.append(title, date, button);
+    list.appendChild(card);
+  });
+}
+
 
   joinedGameId = selectedGameId;
 document.getElementById("game-list").parentElement.style.display = "none";
