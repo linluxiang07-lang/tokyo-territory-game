@@ -11,6 +11,9 @@ let currentUser = null;
 let selectedGameId = null;
 let joinedGameId = null;
 let myNickname = "";
+let currentGameTitle = "";
+let currentTeamName = "";
+let currentTeamCode = "";
 
 const app = document.createElement("main");
 app.id = "game-app";
@@ -58,11 +61,31 @@ style.textContent = `
     border-radius: 8px;
     margin: 10px 0;
   }
+    #game-app .top-info {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 12px 0 20px;
+  }
+  #game-app .top-info p {
+    margin: 6px 0;
+  }
+  #game-app .top-team {
+    font-size: 20px;
+    font-weight: bold;
+  }
 `;
 document.head.appendChild(style);
 
 app.innerHTML = `
-  <h2>東京23区陣取り合戦</h2>
+ <h2>東京23区陣取り合戦</h2>
+
+<div id="top-info" class="top-info">
+  <p>参加ゲーム：未参加</p>
+  <p class="top-team">あなたのチーム：未参加</p>
+  <p>ニックネーム：未参加</p>
+</div>
   <p id="login-status">ログイン中...</p>
 
   <section id="create-section">
@@ -114,6 +137,34 @@ app.innerHTML = `
 
 function showMessage(message) {
   document.getElementById("message").textContent = message;
+}
+function updateTopInfo(gameTitle, teamName, teamCode, nickname) {
+  currentGameTitle = gameTitle;
+  currentTeamName = teamName;
+  currentTeamCode = teamCode;
+
+  const topInfo = document.getElementById("top-info");
+
+  const color = {
+    red: "#dc2626",
+    blue: "#2563eb",
+    green: "#16a34a"
+  }[teamCode] || "#222";
+
+  topInfo.innerHTML = "";
+
+  const game = document.createElement("p");
+  game.textContent = "参加ゲーム：" + gameTitle;
+
+  const team = document.createElement("p");
+  team.className = "top-team";
+  team.textContent = "あなたのチーム：" + teamName;
+  team.style.color = color;
+
+  const player = document.createElement("p");
+  player.textContent = "ニックネーム：" + nickname;
+
+  topInfo.append(game, team, player);
 }
 
 function hideJoinScreens() {
@@ -229,6 +280,12 @@ async function createGame() {
   joinedGameId = gameId;
   selectedGameId = gameId;
   myNickname = joinData.nickname;
+  updateTopInfo(
+  title,
+  joinData.team_name,
+  joinData.team_code,
+  joinData.nickname
+);
 
   hideJoinScreens();
 
@@ -271,6 +328,24 @@ async function joinGame() {
 
   joinedGameId = selectedGameId;
   myNickname = data.nickname;
+  const { data: selectedGame, error: selectedGameError } =
+  await supabaseClient
+    .from("games")
+    .select("title")
+    .eq("id", selectedGameId)
+    .single();
+
+if (selectedGameError) {
+  showMessage("ゲーム名取得エラー：" + selectedGameError.message);
+  return;
+}
+
+updateTopInfo(
+  selectedGame.title,
+  data.team_name,
+  data.team_code,
+  data.nickname
+);
 
   hideJoinScreens();
 
@@ -316,7 +391,12 @@ async function renameTeam() {
     "参加済み：" + myNickname + " ／ " +
     data.team_name +
     (teamCode ? "（" + teamCode[1] + "）" : "");
-
+updateTopInfo(
+  currentGameTitle,
+  data.team_name,
+  currentTeamCode,
+  myNickname
+);
   showMessage("チーム名を変更しました！");
 }
 
@@ -402,6 +482,12 @@ async function restoreParticipation() {
     joinedGameId = game.id;
     selectedGameId = game.id;
     myNickname = participant.nickname;
+    updateTopInfo(
+  game.title,
+  team.name,
+  team.code,
+  participant.nickname
+);
 
     hideJoinScreens();
     document.getElementById("create-section").style.display = "none";
