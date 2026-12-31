@@ -1,6 +1,6 @@
-const SUPABASE_URL = "https://dqwyvepccnopjyeifwle.supabase.co";
-const SUPABASE_KEY = "sb_publishable_Co-UR_XzLB3jtgAPOnUZ3A_GM0YVaLh";
 
+const SUPABASE_URL = "ここに現在のSupabase URL";
+const SUPABASE_KEY = "ここに現在のPublishable key";
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
@@ -8,7 +8,8 @@ const supabaseClient = window.supabase.createClient(
 );
 
 let currentUser = null;
-let currentGameId = localStorage.getItem("currentGameId");
+let selectedGameId = null;
+let joinedGameId = null;
 
 const app = document.createElement("main");
 app.id = "game-app";
@@ -59,7 +60,7 @@ app.innerHTML = `
   <h2>東京23区陣取り合戦</h2>
   <p id="login-status">ログイン中...</p>
 
-  <section>
+  <section id="create-section">
     <h3>ゲームを作成</h3>
     <input id="game-title" placeholder="ゲーム名">
     <input id="game-date" type="date">
@@ -68,7 +69,7 @@ app.innerHTML = `
 
   <hr>
 
-  <section>
+  <section id="list-section">
     <h3>参加者募集中のゲーム</h3>
     <button id="refresh-games" class="secondary">一覧を更新</button>
     <div id="game-list">読み込み中...</div>
@@ -76,7 +77,7 @@ app.innerHTML = `
 
   <hr>
 
-  <section>
+  <section id="join-section">
     <h3>参加する</h3>
     <p id="selected-game">ゲームを選択してください。</p>
     <input id="nickname" maxlength="20" placeholder="ニックネーム">
@@ -85,7 +86,7 @@ app.innerHTML = `
 
   <hr>
 
-  <section>
+  <section id="start-section">
     <h3>ゲーム開始</h3>
     <div id="my-status" class="status">まだゲームに参加していません。</div>
     <button id="start-game">START</button>
@@ -94,126 +95,20 @@ app.innerHTML = `
   <p id="message" class="status">準備中...</p>
 `;
 
-let selectedGameId = null;
-let joinedGameId = null;
-
 function showMessage(message) {
   document.getElementById("message").textContent = message;
 }
 
-async function loadGames() {
-  const list = document.getElementById("game-list");
-  list.textContent = "読み込み中...";
-
-  const { data, error } = await supabaseClient
-    .from("games")
-    .select("id, title, game_date, status")
-    .eq("status", "recruiting")
-    .order("game_date");
-
-  if (error) {
-    list.textContent = "一覧取得エラー：" + error.message;
-    return;
-  }
-
-  list.innerHTML = "";
-
-  if (!data || data.length === 0) {
-    list.textContent = "現在、募集中のゲームはありません。";
-    return;
-  }
-
-  data.forEach(game => {
-    const card = document.createElement("div");
-    card.className = "game-card";
-
-    const title = document.createElement("strong");
-    title.textContent = game.title;
-
-    const date = document.createElement("p");
-    date.textContent = "開催日：" + game.game_date;
-
-    const button = document.createElement("button");
-    button.textContent = "このゲームを選択";
-    button.onclick = () => {
-      selectedGameId = game.id;
-      document.getElementById("selected-game").textContent =
-        "選択中：" + game.title;
-      showMessage("参加するゲームを選択しました。");
-    };
-
-    card.append(title, date, button);
-    list.appendChild(card);
-  });
+function hideJoinScreens() {
+  document.getElementById("list-section").style.display = "none";
+  document.getElementById("join-section").style.display = "none";
 }
-
-
-async function createGame() {
-  const title = document.getElementById("game-title").value.trim();
-  const date = document.getElementById("game-date").value;
-
-  if (!title || !date) {
-    showMessage("ゲーム名と開催日を入力してください。");
-    return;
-  }
-
-  const nickname = prompt("参加するニックネームを入力してください。");
-
-  if (!nickname || !nickname.trim()) {
-    showMessage("ニックネームが入力されていません。");
-    return;
-  }
-
-  const { data, error } = await supabaseClient.rpc("create_game", {
-    p_title: title,
-    p_game_date: date
-  });
-
-  if (error) {
-    showMessage("ゲーム作成エラー：" + error.message);
-    return;
-  }
-
-  const gameId = data;
-
-  const { data: joinData, error: joinError } =
-    await supabaseClient.rpc("join_game", {
-      p_game_id: gameId,
-      p_nickname: nickname.trim()
-    });
-
-  if (joinError) {
-    showMessage("参加エラー：" + joinError.message);
-    return;
-  }
-
-  selectedGameId = gameId;
-  joinedGameId = gameId;
-  currentGameId = gameId;
-  localStorage.setItem("currentGameId", gameId);
-
-  document.getElementById("selected-game").textContent =
-    "参加中：" + title;
-document.getElementById("game-list").parentElement.style.display = "none";
-document.getElementById("nickname").parentElement.style.display = "none";
-document.getElementById("join-game").style.display = "none";
-
-  document.getElementById("my-status").textContent =
-    "参加済み：" + joinData.nickname + " ／ " +
-    joinData.team_name + "（" + joinData.team_code + "）";
-
-  showMessage("ゲームを作成し、参加しました！");
-  await loadGames();
-}
-
 
 async function loadGames() {
   const list = document.getElementById("game-list");
   list.textContent = "読み込み中...";
 
   const now = new Date();
-
-  // 日本時間の年月日と時刻を取得
   const japanTime = new Date(
     now.toLocaleString("en-US", { timeZone: "Asia/Tokyo" })
   );
@@ -275,17 +170,92 @@ async function loadGames() {
   });
 }
 
+async function createGame() {
+  const title = document.getElementById("game-title").value.trim();
+  const date = document.getElementById("game-date").value;
+
+  if (!title || !date) {
+    showMessage("ゲーム名と開催日を入力してください。");
+    return;
+  }
+
+  const nickname = prompt("参加するニックネームを入力してください。");
+
+  if (!nickname || !nickname.trim()) {
+    showMessage("ニックネームが入力されていません。");
+    return;
+  }
+
+  const { data, error } = await supabaseClient.rpc("create_game", {
+    p_title: title,
+    p_game_date: date
+  });
+
+  if (error) {
+    showMessage("ゲーム作成エラー：" + error.message);
+    return;
+  }
+
+  const gameId = data;
+
+  const { data: joinData, error: joinError } =
+    await supabaseClient.rpc("join_game", {
+      p_game_id: gameId,
+      p_nickname: nickname.trim()
+    });
+
+  if (joinError) {
+    showMessage("参加エラー：" + joinError.message);
+    return;
+  }
+
+  joinedGameId = gameId;
+  selectedGameId = gameId;
+
+  hideJoinScreens();
+
+  document.getElementById("selected-game").textContent =
+    "参加中：" + title;
+
+  document.getElementById("my-status").textContent =
+    "参加済み：" + joinData.nickname + " ／ " +
+    joinData.team_name + "（" + joinData.team_code + "）";
+
+  showMessage("ゲームを作成し、参加しました！");
+}
+
+async function joinGame() {
+  if (!selectedGameId) {
+    showMessage("先に参加するゲームを選択してください。");
+    return;
+  }
+
+  const nickname = document.getElementById("nickname").value.trim();
+
+  if (!nickname) {
+    showMessage("ニックネームを入力してください。");
+    return;
+  }
+
+  const { data, error } = await supabaseClient.rpc("join_game", {
+    p_game_id: selectedGameId,
+    p_nickname: nickname
+  });
+
+  if (error) {
+    showMessage("参加エラー：" + error.message);
+    return;
+  }
 
   joinedGameId = selectedGameId;
-  currentGameId = selectedGameId;
-  localStorage.setItem("currentGameId", currentGameId);
+
+  hideJoinScreens();
 
   document.getElementById("my-status").textContent =
     "参加済み：" + data.nickname + " ／ " +
     data.team_name + "（" + data.team_code + "）";
 
   showMessage("ゲームに参加しました！");
-  await loadGames();
 }
 
 async function startGame() {
@@ -304,12 +274,13 @@ async function startGame() {
   }
 
   if (data.status === "active") {
-    showMessage("全員のSTARTが完了しました。開始時刻を確認しています。");
-    if (data.starts_at) {
-      const startTime = new Date(data.starts_at);
-      const remaining = Math.max(0, Math.ceil((startTime - new Date()) / 1000));
-      showMessage("ゲーム開始まで " + remaining + " 秒です。");
-    }
+    const startTime = new Date(data.starts_at);
+    const remaining = Math.max(
+      0,
+      Math.ceil((startTime - new Date()) / 1000)
+    );
+
+    showMessage("ゲーム開始まで " + remaining + " 秒です。");
   } else {
     showMessage(
       "START受付済み：" + data.ready_count + " / " +
@@ -333,8 +304,7 @@ async function initializeApp() {
       currentUser = loginData.user;
     }
 
-    document.getElementById("login-status").textContent =
-      "ログイン済み";
+    document.getElementById("login-status").textContent = "ログイン済み";
 
     document.getElementById("create-game").onclick = createGame;
     document.getElementById("refresh-games").onclick = loadGames;
@@ -342,10 +312,9 @@ async function initializeApp() {
     document.getElementById("start-game").onclick = startGame;
 
     await loadGames();
-
     showMessage("準備完了！");
   } catch (error) {
-    showMessage("初期化エラー：" + (error.message || String(error)));
+    showMessage("初期化エラー：" + error.message);
   }
 }
 
