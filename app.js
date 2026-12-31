@@ -75,6 +75,51 @@ style.textContent = `
     font-size: 20px;
     font-weight: bold;
   }
+    #game-screen {
+    display: none;
+    padding-bottom: 80px;
+  }
+
+  #game-screen .game-heading {
+    padding: 15px;
+    background: #eff6ff;
+    border-radius: 10px;
+    margin-bottom: 15px;
+  }
+
+  #game-screen .tab-content {
+    min-height: 250px;
+    padding: 15px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+  }
+
+  #game-screen .bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    background: white;
+    border-top: 1px solid #ddd;
+    z-index: 1000;
+  }
+
+  #game-screen .bottom-nav button {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    padding: 13px 2px;
+    border-radius: 0;
+    background: white;
+    color: #333;
+    font-size: 12px;
+  }
+
+  #game-screen .bottom-nav button.active {
+    background: #2563eb;
+    color: white;
+  }
 `;
 document.head.appendChild(style);
 
@@ -133,6 +178,23 @@ app.innerHTML = `
   </section>
 
   <p id="message" class="status">準備中...</p>
+  <section id="game-screen">
+  <div class="game-heading">
+    <h2 id="game-heading">ゲーム画面</h2>
+    <p id="game-team"></p>
+    <p id="game-player"></p>
+  </div>
+
+  <div id="game-tab-content" class="tab-content"></div>
+
+  <div class="bottom-nav">
+    <button data-tab="team">チーム</button>
+    <button data-tab="score">スコア</button>
+    <button data-tab="card">カード</button>
+    <button data-tab="auth">認証</button>
+    <button data-tab="map">マップ</button>
+  </div>
+</section>
 `;
 
 function showMessage(message) {
@@ -346,6 +408,132 @@ updateTopInfo(
   data.team_code,
   data.nickname
 );
+  let gameCheckTimer = null;
+let countdownTimer = null;
+
+function showGameTab(tab) {
+  const content = document.getElementById("game-tab-content");
+
+  document.querySelectorAll("#game-screen .bottom-nav button")
+    .forEach(button => {
+      button.classList.toggle("active", button.dataset.tab === tab);
+    });
+
+  content.innerHTML = "";
+
+  const titles = {
+    team: "チーム情報",
+    score: "スコア",
+    card: "カード",
+    auth: "認証",
+    map: "マップ"
+  };
+
+  const heading = document.createElement("h3");
+  heading.textContent = titles[tab];
+
+  const description = document.createElement("p");
+
+  const messages = {
+    team: "あなたのチーム：" + currentTeamName +
+      " ／ " + myNickname,
+    score: "スコア機能は次の段階で実装します。",
+    card: "カード機能は次の段階で実装します。",
+    auth: "区の獲得申請・承認機能は次の段階で実装します。",
+    map: "23区マップ機能は次の段階で実装します。"
+  };
+
+  description.textContent = messages[tab];
+
+  content.append(heading, description);
+}
+
+function showGameScreen() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+
+  if (gameCheckTimer) {
+    clearTimeout(gameCheckTimer);
+    gameCheckTimer = null;
+  }
+
+  document.getElementById("create-section").style.display = "none";
+  document.getElementById("list-section").style.display = "none";
+  document.getElementById("join-section").style.display = "none";
+  document.getElementById("start-section").style.display = "none";
+  document.getElementById("top-info").style.display = "none";
+  document.getElementById("message").style.display = "none";
+
+  document.getElementById("game-screen").style.display = "block";
+
+  document.getElementById("game-heading").textContent =
+    currentGameTitle;
+
+  document.getElementById("game-team").textContent =
+    "チーム：" + currentTeamName;
+
+  document.getElementById("game-player").textContent =
+    "プレイヤー：" + myNickname;
+
+  showGameTab("team");
+}
+
+async function checkGameStatus() {
+  if (!joinedGameId) return;
+
+  const { data: game, error } = await supabaseClient
+    .from("games")
+    .select("title, status, started_at")
+    .eq("id", joinedGameId)
+    .maybeSingle();
+
+  if (error) {
+    showMessage("ゲーム状態取得エラー：" + error.message);
+    return;
+  }
+
+  if (!game) return;
+
+  currentGameTitle = game.title;
+
+  if (game.status === "finished") {
+    showMessage("このゲームは終了しています。");
+    return;
+  }
+
+  if (game.status === "active" && game.started_at) {
+    const startTime = new Date(game.started_at);
+
+    if (startTime > new Date()) {
+      showMessage(
+        "ゲーム開始まで " +
+        Math.ceil((startTime - new Date()) / 1000) +
+        " 秒です。"
+      );
+
+      gameCheckTimer = setTimeout(checkGameStatus, 250);
+      return;
+    }
+
+    showGameScreen();
+    return;
+  }
+
+  showMessage(
+    game.status === "ready"
+      ? "START受付中です。全員のSTARTを待っています。"
+      : "参加者を待っています。"
+  );
+
+  gameCheckTimer = setTimeout(checkGameStatus, 3000);
+}
+
+function startGameWatcher() {
+  if (gameCheckTimer) clearTimeout(gameCheckTimer);
+  checkGameStatus();
+}
 
   hideJoinScreens();
 
@@ -406,31 +594,29 @@ async function startGame() {
     return;
   }
 
+  document.getElementById("start-game").disabled = true;
+
   const { data, error } = await supabaseClient.rpc("start_game", {
     p_game_id: joinedGameId
   });
 
   if (error) {
+    document.getElementById("start-game").disabled = false;
     showMessage("STARTエラー：" + error.message);
     return;
   }
 
   if (data.status === "active") {
-    const startTime = new Date(data.starts_at);
-    const remaining = Math.max(
-      0,
-      Math.ceil((startTime - new Date()) / 1000)
-    );
-
-    showMessage("ゲーム開始まで " + remaining + " 秒です。");
+    showMessage("全員のSTARTが完了しました！");
   } else {
     showMessage(
       "START受付済み：" + data.ready_count + " / " +
       data.total_count + " 人"
     );
   }
-}
 
+  startGameWatcher();
+}
 async function restoreParticipation() {
   showMessage("参加情報を確認中...");
 
@@ -512,8 +698,13 @@ async function restoreParticipation() {
     }
 
     if (game.status === "active") {
-      showMessage("ゲームは開始済みです。");
-    } else if (game.status === "finished") {
+  startGameWatcher();
+} else if (game.status === "finished") {
+  showMessage("このゲームは終了しています。");
+} else {
+  showMessage("参加状態を復元しました！");
+  startGameWatcher();
+}
       showMessage("このゲームは終了しています。");
     } else {
       showMessage("参加状態を復元しました！");
@@ -551,6 +742,10 @@ async function initializeApp() {
     document.getElementById("join-game").onclick = joinGame;
     document.getElementById("start-game").onclick = startGame;
     document.getElementById("rename-team").onclick = renameTeam;
+    document.querySelectorAll("#game-screen .bottom-nav button")
+  .forEach(button => {
+    button.onclick = () => showGameTab(button.dataset.tab);
+  });
 
     const restored = await restoreParticipation();
 
