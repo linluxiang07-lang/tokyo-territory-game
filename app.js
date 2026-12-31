@@ -1,4 +1,5 @@
 
+
 const SUPABASE_URL = "https://dqwyvepccnopjyeifwle.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Co-UR_XzLB3jtgAPOnUZ3A_GM0YVaLh";
 
@@ -16,6 +17,20 @@ let currentTeamName = "";
 let currentTeamCode = "";
 let gameCheckTimer = null;
 
+const TEAM_COLORS = {
+  red: "#dc2626",
+  blue: "#2563eb",
+  green: "#16a34a",
+  yellow: "#eab308"
+};
+
+const TEAM_LABELS = {
+  red: "赤チーム",
+  blue: "青チーム",
+  green: "緑チーム",
+  yellow: "黄チーム"
+};
+
 const app = document.createElement("main");
 app.id = "game-app";
 document.body.appendChild(app);
@@ -29,13 +44,16 @@ style.textContent = `
     font-family: sans-serif;
     color: #222;
   }
-  #game-app input, #game-app button {
+
+  #game-app input,
+  #game-app button {
     box-sizing: border-box;
     width: 100%;
     padding: 12px;
     margin: 6px 0;
     font-size: 16px;
   }
+
   #game-app button {
     border: 0;
     border-radius: 8px;
@@ -43,25 +61,30 @@ style.textContent = `
     color: white;
     cursor: pointer;
   }
+
   #game-app button:disabled {
     background: #999;
     cursor: not-allowed;
   }
+
   #game-app .game-card {
     border: 1px solid #ddd;
     border-radius: 10px;
     padding: 12px;
     margin: 10px 0;
   }
+
   #game-app .secondary {
     background: #555;
   }
+
   #game-app .status {
     padding: 10px;
     background: #f1f5f9;
     border-radius: 8px;
     margin: 10px 0;
   }
+
   #game-app .top-info {
     background: #eff6ff;
     border: 1px solid #bfdbfe;
@@ -69,29 +92,35 @@ style.textContent = `
     padding: 14px;
     margin: 12px 0 20px;
   }
+
   #game-app .top-info p {
     margin: 6px 0;
   }
+
   #game-app .top-team {
     font-size: 20px;
     font-weight: bold;
   }
+
   #game-screen {
     display: none;
     padding-bottom: 80px;
   }
+
   #game-screen .game-heading {
     padding: 15px;
     background: #eff6ff;
     border-radius: 10px;
     margin-bottom: 15px;
   }
+
   #game-screen .tab-content {
     min-height: 250px;
     padding: 15px;
     border: 1px solid #ddd;
     border-radius: 10px;
   }
+
   #game-screen .bottom-nav {
     position: fixed;
     bottom: 0;
@@ -102,6 +131,7 @@ style.textContent = `
     border-top: 1px solid #ddd;
     z-index: 1000;
   }
+
   #game-screen .bottom-nav button {
     flex: 1;
     width: auto;
@@ -112,9 +142,37 @@ style.textContent = `
     color: #333;
     font-size: 12px;
   }
+
   #game-screen .bottom-nav button.active {
     background: #2563eb;
     color: white;
+  }
+
+  #game-screen .team-score-card {
+    border: 1px solid #ddd;
+    border-left: 7px solid;
+    border-radius: 12px;
+    padding: 15px;
+    margin: 12px 0;
+    background: white;
+  }
+
+  #game-screen .team-score-number {
+    font-size: 30px;
+    font-weight: bold;
+    margin: 8px 0 0;
+  }
+
+  #game-screen .member-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-left: 5px solid;
+    border-radius: 10px;
   }
 `;
 document.head.appendChild(style);
@@ -205,11 +263,7 @@ function updateTopInfo(gameTitle, teamName, teamCode, nickname) {
   currentTeamCode = teamCode;
 
   const topInfo = document.getElementById("top-info");
-  const color = {
-    red: "#dc2626",
-    blue: "#2563eb",
-    green: "#16a34a"
-  }[teamCode] || "#222";
+  const color = TEAM_COLORS[teamCode] || "#222";
 
   topInfo.innerHTML = "";
 
@@ -434,13 +488,151 @@ async function renameTeam() {
     "参加済み：" + myNickname + " ／ " +
     data.team_name + "（" + currentTeamCode + "）";
 
-  updateTopInfo(currentGameTitle, data.team_name, currentTeamCode, myNickname);
+  updateTopInfo(
+    currentGameTitle,
+    data.team_name,
+    currentTeamCode,
+    myNickname
+  );
 
   showMessage("チーム名を変更しました！");
 }
 
+async function showTeamTab(content) {
+  const color = TEAM_COLORS[currentTeamCode] || "#555";
 
+  const { data, error } = await supabaseClient.rpc(
+    "get_my_team_members",
+    { p_game_id: joinedGameId }
+  );
 
+  if (error) {
+    content.textContent = "メンバー取得エラー：" + error.message;
+    return;
+  }
+
+  const members = data || [];
+
+  const header = document.createElement("div");
+  header.style.background = color;
+  header.style.color = currentTeamCode === "yellow" ? "#222" : "white";
+  header.style.padding = "20px";
+  header.style.borderRadius = "14px";
+  header.style.marginBottom = "18px";
+
+  const title = document.createElement("h2");
+  title.textContent = currentTeamName;
+  title.style.margin = "0 0 8px";
+
+  const count = document.createElement("p");
+  count.textContent = "メンバー " + members.length + "人";
+  count.style.margin = "0";
+
+  header.append(title, count);
+
+  const heading = document.createElement("h3");
+  heading.textContent = "参加メンバー";
+
+  content.append(header, heading);
+
+  if (members.length === 0) {
+    content.append("メンバーがいません。");
+    return;
+  }
+
+  members.forEach((member, index) => {
+    const card = document.createElement("div");
+    card.className = "member-card";
+    card.style.borderLeftColor = color;
+
+    const number = document.createElement("div");
+    number.textContent = String(index + 1);
+    number.style.width = "30px";
+    number.style.height = "30px";
+    number.style.display = "flex";
+    number.style.alignItems = "center";
+    number.style.justifyContent = "center";
+    number.style.borderRadius = "50%";
+    number.style.background = color;
+    number.style.color = currentTeamCode === "yellow" ? "#222" : "white";
+    number.style.fontWeight = "bold";
+    number.style.flexShrink = "0";
+
+    const info = document.createElement("div");
+
+    const nickname = document.createElement("strong");
+    nickname.textContent = member.nickname;
+
+    const detail = document.createElement("p");
+    detail.textContent =
+      member.nickname === myNickname ? "あなた" : "チームメンバー";
+    detail.style.margin = "4px 0 0";
+    detail.style.fontSize = "12px";
+    detail.style.color = "#666";
+
+    info.append(nickname, detail);
+    card.append(number, info);
+    content.appendChild(card);
+  });
+}
+
+async function showScoreTab(content) {
+  const heading = document.createElement("h2");
+  heading.textContent = "現在の区役所獲得数";
+  content.appendChild(heading);
+
+  const { data, error } = await supabaseClient.rpc(
+    "get_game_scores",
+    { p_game_id: joinedGameId }
+  );
+
+  if (error) {
+    content.textContent = "スコア取得エラー：" + error.message;
+    return;
+  }
+
+  const scores = data || [];
+
+  if (scores.length === 0) {
+    content.append("まだスコアがありません。");
+    return;
+  }
+
+  scores.sort((a, b) => Number(b.ward_count) - Number(a.ward_count));
+
+  scores.forEach((team, index) => {
+    const color = TEAM_COLORS[team.team_code] || "#555";
+
+    const card = document.createElement("div");
+    card.className = "team-score-card";
+    card.style.borderLeftColor = color;
+
+    const name = document.createElement("h3");
+    name.textContent =
+      (index + 1) + "位　" + team.team_name;
+    name.style.color = color;
+    name.style.margin = "0";
+
+    const count = document.createElement("p");
+    count.className = "team-score-number";
+    count.textContent = Number(team.ward_count) + "区";
+
+    card.append(name, count);
+    content.appendChild(card);
+  });
+
+  const total = scores.reduce(
+    (sum, team) => sum + Number(team.ward_count),
+    0
+  );
+
+  const totalText = document.createElement("p");
+  totalText.textContent = "所有されている区の合計：" + total + " / 23区";
+  totalText.style.fontWeight = "bold";
+  totalText.style.marginTop = "20px";
+
+  content.appendChild(totalText);
+}
 
 async function showGameTab(tab) {
   document.querySelectorAll(
@@ -458,118 +650,22 @@ async function showGameTab(tab) {
   if (!content) return;
 
   if (topInfo) {
-    topInfo.style.display =
-      tab === "team" ? "block" : "none";
+    topInfo.style.display = tab === "team" ? "block" : "none";
   }
 
   content.innerHTML = "";
 
   if (tab === "team") {
-    const colors = {
-      red: "#dc2626",
-      blue: "#2563eb",
-      green: "#16a34a"
-    };
+    await showTeamTab(content);
+    return;
+  }
 
-    const color = colors[currentTeamCode] || "#555";
-
-    const { data, error } = await supabaseClient.rpc(
-      "get_my_team_members",
-      { p_game_id: joinedGameId }
-    );
-
-    if (error) {
-      content.textContent =
-        "メンバー取得エラー：" + error.message;
-      return;
-    }
-
-    const members = data || [];
-
-    // チームヘッダー
-    const header = document.createElement("div");
-    header.style.background = color;
-    header.style.color = "white";
-    header.style.padding = "20px";
-    header.style.borderRadius = "14px";
-    header.style.marginBottom = "18px";
-
-    const teamTitle = document.createElement("h2");
-    teamTitle.textContent = currentTeamName;
-    teamTitle.style.margin = "0 0 8px";
-
-    const count = document.createElement("p");
-    count.textContent = "メンバー " + members.length + "人";
-    count.style.margin = "0";
-
-    header.append(teamTitle, count);
-
-    // メンバー一覧タイトル
-    const heading = document.createElement("h3");
-    heading.textContent = "参加メンバー";
-    heading.style.marginBottom = "12px";
-
-    content.append(header, heading);
-
-    if (members.length === 0) {
-      const empty = document.createElement("p");
-      empty.textContent = "メンバーがいません。";
-      content.appendChild(empty);
-      return;
-    }
-
-    // メンバーカード
-    members.forEach((member, index) => {
-      const card = document.createElement("div");
-
-      card.style.display = "flex";
-      card.style.alignItems = "center";
-      card.style.gap = "12px";
-      card.style.padding = "14px";
-      card.style.marginBottom = "10px";
-      card.style.background = "#fff";
-      card.style.border = "1px solid #e5e7eb";
-      card.style.borderLeft = "5px solid " + color;
-      card.style.borderRadius = "10px";
-
-      const number = document.createElement("div");
-      number.textContent = String(index + 1);
-      number.style.width = "30px";
-      number.style.height = "30px";
-      number.style.display = "flex";
-      number.style.alignItems = "center";
-      number.style.justifyContent = "center";
-      number.style.borderRadius = "50%";
-      number.style.background = color;
-      number.style.color = "white";
-      number.style.fontWeight = "bold";
-      number.style.flexShrink = "0";
-
-      const info = document.createElement("div");
-
-      const nickname = document.createElement("strong");
-      nickname.textContent = member.nickname;
-
-      const detail = document.createElement("p");
-      detail.textContent =
-        member.nickname === myNickname
-          ? "あなた"
-          : "チームメンバー";
-
-      detail.style.margin = "4px 0 0";
-      detail.style.fontSize = "12px";
-      detail.style.color = "#666";
-
-      info.append(nickname, detail);
-      card.append(number, info);
-      content.appendChild(card);
-    });
-
+  if (tab === "score") {
+    await showScoreTab(content);
     return;
   }
 
   const messages = {
-    score: "スコア機能は次に実装します。",
     card: "カード機能は次に実装します。",
     auth: "認証機能は次に実装します。",
     map: "マップ機能は次に実装します。"
@@ -579,7 +675,6 @@ async function showGameTab(tab) {
   message.textContent = messages[tab] || "";
   content.appendChild(message);
 }
-
 
 function showGameScreen() {
   if (gameCheckTimer) {
