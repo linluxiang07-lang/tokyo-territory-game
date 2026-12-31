@@ -9,29 +9,29 @@ const supabaseClient = window.supabase.createClient(
 let currentUser = null;
 
 async function initializeApp() {
-  const { data, error } = await supabaseClient.auth.getSession();
+  try {
+    const { data, error } = await supabaseClient.auth.getSession();
 
-  if (error) {
-    console.error(error);
-    return;
-  }
+    if (error) throw error;
 
-  if (data.session) {
-    currentUser = data.session.user;
-  } else {
-    const { data: loginData, error: loginError } =
-      await supabaseClient.auth.signInAnonymously();
+    if (data.session) {
+      currentUser = data.session.user;
+    } else {
+      const { data: loginData, error: loginError } =
+        await supabaseClient.auth.signInAnonymously();
 
-    if (loginError) {
-      console.error(loginError);
-      alert("ログインに失敗しました");
-      return;
+      if (loginError) throw loginError;
+
+      currentUser = loginData.user;
     }
 
-    currentUser = loginData.user;
+    alert("ログイン成功！");
+  } catch (error) {
+    alert(
+      "ログインエラー\n" +
+      (error.message || JSON.stringify(error))
+    );
   }
-
-  console.log("ログイン成功:", currentUser.id);
 }
 
 initializeApp();
