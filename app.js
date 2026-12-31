@@ -336,7 +336,74 @@ async function startGame() {
     );
   }
 }
+async function restoreParticipation() {
+  const { data: participants, error } = await supabaseClient
+    .from("participants")
+    .select("id, game_id, nickname, team_id, joined_at")
+    .eq("auth_user_id", currentUser.id)
+    .order("joined_at", { ascending: false });
 
+  if (error) {
+    showMessage("参加情報の取得エラー：" + error.message);
+    return false;
+  }
+
+  if (!participants || participants.length === 0) {
+    return false;
+  }
+
+  for (const participant of participants) {
+    const { data: game, error: gameError } = await supabaseClient
+      .from("games")
+      .select("id, title, game_date, status, started_at")
+      .eq("id", participant.game_id)
+      .maybeSingle();
+
+    if (gameError || !game) continue;
+
+    const { data: team, error: teamError } = await supabaseClient
+      .from("teams")
+      .select("name, code")
+      .eq("id", participant.team_id)
+      .maybeSingle();
+
+    if (teamError || !team) continue;
+
+    joinedGameId = game.id;
+    selectedGameId = game.id;
+    myNickname = participant.nickname;
+
+    hideJoinScreens();
+    document.getElementById("create-section").style.display = "none";
+
+    document.getElementById("selected-game").textContent =
+      "参加中：" + game.title;
+
+    document.getElementById("my-status").textContent =
+      "参加済み：" + myNickname + " ／ " +
+      team.name + "（" + team.code + "）";
+
+    if (game.status === "recruiting" || game.status === "ready") {
+      document.getElementById("team-settings").style.display = "block";
+      document.getElementById("team-name").value = team.name;
+    } else {
+      document.getElementById("team-settings").style.display = "none";
+    }
+
+    if (game.status === "active") {
+      showMessage("ゲームは開始済みです。");
+    } else if (game.status === "finished") {
+      showMessage("このゲームは終了しています。");
+      document.getElementById("start-game").disabled = true;
+    } else {
+      showMessage("参加状態を復元しました！");
+    }
+
+    return true;
+  }
+
+  return false;
+}
 async function initializeApp() {
   try {
     const { data, error } = await supabaseClient.auth.getSession();
@@ -360,12 +427,16 @@ async function initializeApp() {
     document.getElementById("start-game").onclick = startGame;
     document.getElementById("rename-team").onclick = renameTeam;
 
-    await loadGames();
-    showMessage("準備完了！");
+    const restored = await restoreParticipation();
+
+    if (!restored) {
+      await loadGames();
+      showMessage("準備完了！");
+    }
+
   } catch (error) {
     showMessage("初期化エラー：" + error.message);
   }
 }
 
 initializeApp();
-
