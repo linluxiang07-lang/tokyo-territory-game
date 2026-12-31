@@ -439,40 +439,81 @@ async function renameTeam() {
   showMessage("チーム名を変更しました！");
 }
 
-function showGameTab(tab) {
-  const content = document.getElementById("game-tab-content");
 
-  document.querySelectorAll("#game-screen .bottom-nav button")
-    .forEach(button => {
-      button.classList.toggle("active", button.dataset.tab === tab);
-    });
+async function showGameTab(tab) {
+  document.querySelectorAll(".game-tab").forEach(button => {
+    button.classList.toggle("active", button.dataset.tab === tab);
+  });
 
+  const content = document.getElementById("game-content");
   content.innerHTML = "";
 
-  const titles = {
-    team: "チーム情報",
-    score: "スコア",
-    card: "カード",
-    auth: "認証",
-    map: "マップ"
-  };
+  if (tab === "team") {
+    const heading = document.createElement("h2");
+    heading.textContent = "チームメンバー";
+
+    const status = document.createElement("p");
+    status.textContent = "メンバーを読み込み中...";
+
+    content.append(heading, status);
+
+    const { data, error } = await supabaseClient.rpc(
+      "get_my_team_members",
+      { p_game_id: joinedGameId }
+    );
+
+    if (error) {
+      status.textContent = "メンバー取得エラー：" + error.message;
+      return;
+    }
+
+    content.innerHTML = "";
+    content.appendChild(heading);
+
+    if (!data || data.length === 0) {
+      status.textContent = "メンバーがいません。";
+      content.appendChild(status);
+      return;
+    }
+
+    const teamName = document.createElement("h3");
+    teamName.textContent = data[0].team_name;
+    content.appendChild(teamName);
+
+    data.forEach((member, index) => {
+      const card = document.createElement("div");
+      card.className = "member-card";
+
+      const number = document.createElement("span");
+      number.textContent = `${index + 1}. `;
+
+      const nickname = document.createElement("strong");
+      nickname.textContent = member.nickname;
+
+      card.append(number, nickname);
+
+      if (member.nickname === myNickname) {
+        const you = document.createElement("span");
+        you.textContent = " （あなた）";
+        card.appendChild(you);
+      }
+
+      content.appendChild(card);
+    });
+
+    return;
+  }
 
   const messages = {
-    team: "あなたのチーム：" + currentTeamName +
-      " ／ " + myNickname,
-    score: "スコア機能は次の段階で実装します。",
-    card: "カード機能は次の段階で実装します。",
-    auth: "区の獲得申請・承認機能は次の段階で実装します。",
-    map: "23区マップ機能は次の段階で実装します。"
+    score: "スコア機能は次に実装します。",
+    card: "カード機能は次に実装します。",
+    auth: "認証機能は次に実装します。",
+    map: "マップ機能は次に実装します。"
   };
 
-  const heading = document.createElement("h3");
-  heading.textContent = titles[tab];
-
-  const description = document.createElement("p");
-  description.textContent = messages[tab];
-
-  content.append(heading, description);
+  const message = document.createElement("p");
+  message.textContent = messages[tab] || "";
+  content.appendChild(message);
 }
 
 function showGameScreen() {
