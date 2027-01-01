@@ -1966,8 +1966,9 @@ async function restoreParticipation() {
   const { data: participants, error } = await supabaseClient
     .from("participants")
     .select("id, game_id, nickname, team_id, joined_at")
-    .eq("auth_user_id", currentUser.id)
-    .order("joined_at", { ascending: false });
+ 　　.eq("auth_user_id", currentUser.id)
+　　.is("left_at", null)
+　　.order("joined_at", { ascending: false });
 
   if (error) {
     showMessage("参加情報取得エラー：" + error.message);
