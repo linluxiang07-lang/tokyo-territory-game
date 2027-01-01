@@ -359,9 +359,10 @@ app.innerHTML = `
 
     <div id="game-tab-content" class="tab-content"></div>
 
-    <div class="bottom-nav">
+   <div class="bottom-nav">
       <button data-tab="team">チーム</button>
       <button data-tab="score">スコア</button>
+      <button data-tab="mission">ミッション</button>
       <button data-tab="card">カード</button>
       <button data-tab="auth">申請・認証</button>
       <button data-tab="map">マップ</button>
@@ -1811,7 +1812,320 @@ async function showClaimTab(content) {
     timerElements.forEach(update => update());
   }, 1000);
 }
+// ----------------------------------------
+// ミッション
+// ----------------------------------------
 
+async function showMissionTab(content) {
+  if (claimTimerInterval) {
+    clearInterval(claimTimerInterval);
+    claimTimerInterval = null;
+  }
+
+  content.innerHTML = `
+    <h2>ミッション</h2>
+    <p id="mission-status">ミッション情報を読み込んでいます...</p>
+    <button id="refresh-missions" class="secondary">ミッション一覧を更新</button>
+    <div id="mission-list"></div>
+  `;
+
+  document.getElementById("refresh-missions").onclick = () => {
+    showMissionTab(content);
+  };
+
+  const statusEl = document.getElementById("mission-status");
+  const listEl = document.getElementById("mission-list");
+
+  if (!joinedGameId) {
+    statusEl.textContent = "ゲームに参加していません。";
+    return;
+  }
+
+  // 初回表示時などに3回分のミッションを自動生成（すでに生成済みなら何もしない）
+  await supabaseClient.rpc("generate_game_missions", {
+    p_game_id: joinedGameId
+  });
+
+  // ミッション一覧・テーマ・駅データをまとめて取得
+  const [
+    { data: missions, error: missionError },
+    { data: themes, error: themeError },
+    { data: stations, error: stationError },
+    { data: mySubs, error: subError }
+  ] = await Promise.all([
+    supabaseClient
+      .from("game_missions")
+      .select("id, mission_number, reward_ward_id, theme_id, starts_at, status")
+      .eq("game_id", joinedGameId)
+      .order("mission_number"),
+    supabaseClient
+      .from("mission_themes")
+      .select("id, name, operator_scope, sort_direction"),
+    supabaseClient
+      .from("mission_stations")
+      .select("station_id, station_name, operator, line_name")
+      .order("operator")
+      .order("station_name"),
+    supabaseClient
+      .from("mission_submissions")
+      .select("id, mission_id, team_id, station_id, submitted_at")
+      .eq("team_id", currentTeamId)
+  ]);
+
+  if (missionError) {
+    statusEl.textContent = "ミッション取得エラー：" + missionError.message;
+    return;
+  }
+  if (themeError || stationError) {
+    statusEl.textContent = "データ取得エラーが発生しました。";
+    return;
+  }
+
+  if (!missions || missions.length === 0) {
+    statusEl.textContent = "ミッションがまだ登録されていません。";
+    return;
+  }
+
+  statusEl.textContent =
+    "開始から30分後に提出開始、さらに3分後に締切・集計されます（2位チームが報酬区を獲得）。";
+
+  const themeMap = new Map((themes || []).map(t => [t.id, t]));
+  const subMap = new Map((mySubs || []).map(s => [s.mission_id, s]));
+  const wardNameMap = {
+    katsushika: "葛飾区",
+    chiyoda: "千代田区",
+    setagaya: "世田谷区"
+  };
+
+  const timerUpdaters = [];
+
+  for (const mission of missions) {
+    const theme = themeMap.get(mission.theme_id) || {
+      name: mission.theme_id,
+      operator_scope: "all"
+    };
+
+    const card = document.createElement("div");
+    card.className = "claim-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent =
+      "第" + mission.mission_number + "回ミッション（報酬：" +
+      (wardNameMap[mission.reward_ward_id] || mission.reward_ward_id) + "）";
+
+    const themeText = document.createElement("p");
+    themeText.style.fontWeight = "bold";
+    themeText.textContent = "お題：" + theme.name;
+
+    const scopeLabel =
+      theme.operator_scope === "tokyo_metro" ? "対象：東京メトロのみ" :
+      theme.operator_scope === "toei" ? "対象：都営地下鉄のみ" :
+      "対象：東京メトロ・都営地下鉄すべて";
+
+    const scopeText = document.createElement("p");
+    scopeText.style.fontSize = "13px";
+    scopeText.style.color = "#475569";
+    scopeText.textContent = scopeLabel;
+
+    const startMs = new Date(mission.starts_at).getTime();
+    const submitStartMs = startMs + 30 * 60 * 1000; // 開始30分後
+    const deadlineMs = submitStartMs + 3 * 60 * 1000; // さらに3分後
+
+    const timeInfo = document.createElement("p");
+    timeInfo.style.fontSize = "13px";
+    timeInfo.textContent =
+      "開始時刻：" + new Date(startMs).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) +
+      " ／ 提出：" + new Date(submitStartMs).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) +
+      "〜" + new Date(deadlineMs).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+    const phaseText = document.createElement("p");
+    phaseText.className = "claim-timer";
+
+    const actionArea = document.createElement("div");
+
+    const updateTimer = () => {
+      const now = Date.now();
+      if (mission.status === "resolved") {
+        phaseText.textContent = "結果確定済み";
+        phaseText.style.color = "#16a34a";
+        return;
+      }
+      if (now < startMs) {
+        const sec = Math.ceil((startMs - now) / 1000);
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        phaseText.textContent = "開始まで " + m + "分" + String(s).padStart(2, "0") + "秒";
+        phaseText.style.color = "#2563eb";
+      } else if (now < submitStartMs) {
+        const sec = Math.ceil((submitStartMs - now) / 1000);
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        phaseText.textContent = "提出開始まで " + m + "分" + String(s).padStart(2, "0") + "秒";
+        phaseText.style.color = "#d97706";
+      } else if (now < deadlineMs) {
+        const sec = Math.ceil((deadlineMs - now) / 1000);
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        phaseText.textContent = "提出受付中！残り " + m + "分" + String(s).padStart(2, "0") + "秒";
+        phaseText.style.color = "#dc2626";
+      } else {
+        phaseText.textContent = "提出締切（集計できます）";
+        phaseText.style.color = "#475569";
+      }
+    };
+
+    updateTimer();
+    timerUpdaters.push(updateTimer);
+
+    const mySub = subMap.get(mission.id);
+    const now = Date.now();
+
+    if (mission.status === "resolved") {
+      // 結果表示
+      const resultBtn = document.createElement("button");
+      resultBtn.textContent = "結果を見る";
+      resultBtn.className = "secondary";
+      const resultBox = document.createElement("div");
+
+      resultBtn.onclick = async () => {
+        const { data: results, error: resErr } = await supabaseClient
+          .from("mission_results")
+          .select("rank, team_id, result_value")
+          .eq("mission_id", mission.id)
+          .order("rank");
+
+        if (resErr) {
+          resultBox.textContent = "結果取得エラー：" + resErr.message;
+          return;
+        }
+        resultBox.innerHTML = "";
+        (results || []).forEach(r => {
+          const row = document.createElement("p");
+          row.textContent =
+            r.rank + "位：チームID " + r.team_id +
+            (r.rank === 2 ? " ★報酬区獲得！" : "");
+          if (r.rank === 2) {
+            row.style.fontWeight = "bold";
+            row.style.color = "#dc2626";
+          }
+          resultBox.appendChild(row);
+        });
+      };
+      actionArea.append(resultBtn, resultBox);
+    } else if (mySub) {
+      const done = document.createElement("p");
+      done.style.color = "#16a34a";
+      done.style.fontWeight = "bold";
+      done.textContent = "自チームは提出済みです（締切後に集計できます）。";
+      actionArea.appendChild(done);
+    } else if (now >= submitStartMs && now < deadlineMs) {
+      // 提出フォーム（お題の operator_scope で駅を自動絞り込み）
+      const filteredStations = (stations || []).filter(st => {
+        if (theme.operator_scope === "all") return true;
+        return st.operator === theme.operator_scope;
+      });
+
+      const stationLabel = document.createElement("label");
+      stationLabel.textContent = "① 駅を選択（" + filteredStations.length + "駅）";
+
+      const stationSelect = document.createElement("select");
+      stationSelect.style.width = "100%";
+      stationSelect.style.padding = "10px";
+      stationSelect.style.margin = "6px 0";
+      stationSelect.style.fontSize = "15px";
+
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = "駅を選んでください";
+      stationSelect.appendChild(defaultOpt);
+
+      filteredStations.forEach(st => {
+        const opt = document.createElement("option");
+        opt.value = st.station_id;
+        const opLabel = st.operator === "tokyo_metro" ? "メトロ" : "都営";
+        opt.textContent = "【" + opLabel + "】" + st.station_name + (st.line_name ? "（" + st.line_name + "）" : "");
+        stationSelect.appendChild(opt);
+      });
+
+      const photoLabel = document.createElement("label");
+      photoLabel.textContent = "② 駅の写真";
+
+      const photoInput = document.createElement("input");
+      photoInput.type = "file";
+      photoInput.accept = "image/jpeg,image/png,image/webp";
+
+      const submitBtn = document.createElement("button");
+      submitBtn.textContent = "駅と写真を提出する";
+
+      submitBtn.onclick = async () => {
+        const stationId = stationSelect.value;
+        const photoFile = photoInput.files[0];
+
+        if (!stationId) {
+          alert("駅を選択してください。");
+          return;
+        }
+        if (!photoFile) {
+          alert("写真を選択してください。");
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "アップロード中...";
+
+        try {
+          const photoPath = await uploadClaimPhoto(photoFile);
+          const { error: insErr } = await supabaseClient
+            .from("mission_submissions")
+            .insert({
+              mission_id: mission.id,
+              team_id: currentTeamId,
+              station_id: stationId,
+              photo_path: photoPath
+            });
+
+          if (insErr) throw insErr;
+
+          alert("ミッションの提出が完了しました！");
+          await showMissionTab(content);
+        } catch (err) {
+          alert("提出エラー：" + err.message);
+          submitBtn.disabled = false;
+          submitBtn.textContent = "駅と写真を提出する";
+        }
+      };
+
+      actionArea.append(stationLabel, stationSelect, photoLabel, photoInput, submitBtn);
+    }
+
+    // 締切後なら集計ボタンを表示
+    if (mission.status !== "resolved" && now >= deadlineMs) {
+      const resolveBtn = document.createElement("button");
+      resolveBtn.textContent = "集計して2位に報酬区を付与する";
+      resolveBtn.onclick = async () => {
+        resolveBtn.disabled = true;
+        const { error: resErr } = await supabaseClient.rpc("resolve_mission", {
+          p_mission_id: mission.id
+        });
+        if (resErr) {
+          alert("集計エラー：" + resErr.message);
+          resolveBtn.disabled = false;
+          return;
+        }
+        alert("集計が完了し、2位のチームに報酬区を付与しました！");
+        await showMissionTab(content);
+      };
+      actionArea.appendChild(resolveBtn);
+    }
+
+    card.append(heading, themeText, scopeText, timeInfo, phaseText, actionArea);
+    listEl.appendChild(card);
+  }
+
+  claimTimerInterval = setInterval(() => {
+    timerUpdaters.forEach(fn => fn());
+  }, 1000);
+}
 // ----------------------------------------
 // タブ切り替え
 // ----------------------------------------
@@ -1857,8 +2171,13 @@ async function showGameTab(tab) {
     return;
   }
 
-  if (tab === "auth") {
+ if (tab === "auth") {
     await showClaimTab(content);
+    return;
+  }
+
+  if (tab === "mission") {
+    await showMissionTab(content);
     return;
   }
 
