@@ -1544,6 +1544,23 @@ async function showMapTab(content) {
     status.textContent = "マップ取得エラー：" + error.message;
   }
 }
+function formatRemainingTime(expiresAt) {
+  const remaining = Math.max(
+    0,
+    Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)
+  );
+
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+
+  return {
+    remaining: remaining,
+    text:
+      String(minutes).padStart(2, "0") +
+      ":" +
+      String(seconds).padStart(2, "0")
+  };
+}
 async function showClaimTab(content) {
   if (claimTimerInterval) {
     clearInterval(claimTimerInterval);
