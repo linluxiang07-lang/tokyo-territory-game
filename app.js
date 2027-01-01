@@ -535,6 +535,15 @@ async function joinGame() {
   }
 
   const nickname = document.getElementById("nickname").value.trim();
+  const { data: authData } = await supabaseClient.auth.getUser();
+
+if (authData.user) {
+  currentUser = authData.user;
+}
+if (!currentUser) {
+  showMessage("ログイン情報を取得できませんでした。ページを再読み込みしてください。");
+  return;
+}
 
   const selectedTeam = document.querySelector(
     'input[name="join-team"]:checked'
