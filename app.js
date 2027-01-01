@@ -1531,9 +1531,6 @@ async function showMapTab(content) {
         }
 
         layer.bindPopup(popup);
-        });
-
-        layer.bindPopup(popup);
         return layer;
       })
     );
