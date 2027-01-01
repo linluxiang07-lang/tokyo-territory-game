@@ -3,7 +3,6 @@
 const SUPABASE_URL = "https://dqwyvepccnopjyeifwle.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Co-UR_XzLB3jtgAPOnUZ3A_GM0YVaLh";
 
-
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
@@ -354,7 +353,7 @@ app.innerHTML = `
   <section id="game-screen">
     <div class="game-heading">
       <h2 id="game-heading">ゲーム画面</h2>
-      <p id="game-team"></p>
+          <p id="game-team"></p>
       <p id="game-player"></p>
     </div>
 
@@ -485,6 +484,15 @@ async function createGame() {
     return;
   }
 
+  const selectedTeam = document.querySelector(
+    'input[name="join-team"]:checked'
+  );
+
+  if (!selectedTeam) {
+    showMessage("参加するチームを選択してください。");
+    return;
+  }
+
   const { data: gameId, error } = await supabaseClient.rpc("create_game", {
     p_title: title,
     p_game_date: date
@@ -498,7 +506,8 @@ async function createGame() {
   const { data: joinData, error: joinError } =
     await supabaseClient.rpc("join_game", {
       p_game_id: gameId,
-      p_nickname: nickname.trim()
+      p_nickname: nickname.trim(),
+      p_team_code: selectedTeam.value
     });
 
   if (joinError) {
@@ -509,6 +518,7 @@ async function createGame() {
   joinedGameId = gameId;
   selectedGameId = gameId;
   myNickname = joinData.nickname;
+  currentTeamId = joinData.team_id || null;
 
   updateTopInfo(title, joinData.team_name, joinData.team_code, myNickname);
 
@@ -583,6 +593,7 @@ if (!currentUser) {
 
   joinedGameId = selectedGameId;
   myNickname = data.nickname;
+  currentTeamId = data.team_id || null;
 
   updateTopInfo(game.title, data.team_name, data.team_code, myNickname);
 
@@ -609,6 +620,7 @@ async function loadMyTeamId() {
     .select("id, team_id")
     .eq("game_id", joinedGameId)
     .eq("auth_user_id", currentUser.id)
+    .is("left_at", null)
     .maybeSingle();
 
   if (error) {
@@ -691,7 +703,7 @@ async function showTeamTab(content) {
   title.style.margin = "0 0 8px";
 
   const count = document.createElement("p");
-  count.textContent = "メンバー " + members.length + "人";
+    count.textContent = "メンバー " + members.length + "人";
   count.style.margin = "0";
 
   header.append(title, count);
@@ -1039,7 +1051,7 @@ const activeWards = [
       ["練馬白山（稲荷）神社", "豊島園駅から徒歩3分"],
       ["練馬区立向山庭園", "豊島園駅から徒歩6分"]
     ]
-  },
+   },
   {
     id: "chiyoda",
     name: "千代田区",
@@ -1191,7 +1203,7 @@ function openClaimForm(ward, candidate) {
   const officeInput = document.createElement("input");
   officeInput.type = "file";
   officeInput.accept = "image/jpeg,image/png,image/webp";
-  
+
 
   const pointLabel = document.createElement("label");
   pointLabel.textContent = "② 強奪ポイントの写真";
@@ -1199,7 +1211,7 @@ function openClaimForm(ward, candidate) {
   const pointInput = document.createElement("input");
   pointInput.type = "file";
   pointInput.accept = "image/jpeg,image/png,image/webp";
- 
+
 
   const submit = document.createElement("button");
   submit.textContent = "2枚の写真を提出して申請する";
@@ -1275,6 +1287,46 @@ function openClaimForm(ward, candidate) {
 // ----------------------------------------
 // マップ
 // ----------------------------------------
+
+async function createSignedPhotoUrl(path) {
+  if (!path) return null;
+
+  const { data, error } = await supabaseClient
+    .storage
+    .from("claim-photos")
+    .createSignedUrl(path, 60 * 10);
+
+  if (error || !data) {
+    console.error("写真URL取得エラー：", error);
+    return null;
+  }
+
+  return data.signedUrl;
+}
+
+async function showClaimPhoto(container, label, path) {
+  const heading = document.createElement("p");
+  heading.textContent = label;
+  heading.style.fontWeight = "bold";
+  container.appendChild(heading);
+
+  const url = await createSignedPhotoUrl(path);
+
+  if (!url) {
+    const errorText = document.createElement("p");
+    errorText.textContent = "写真を表示できません。";
+    container.appendChild(errorText);
+    return false;
+  }
+
+  const image = document.createElement("img");
+  image.src = url;
+  image.alt = label;
+  image.className = "claim-photo";
+
+  container.appendChild(image);
+  return true;
+}
 
 async function showMapTab(content) {
   content.innerHTML = `
@@ -1353,10 +1405,10 @@ async function showMapTab(content) {
 
     const results = await Promise.allSettled(
       activeWards.map(async ward => {
-        const url =
+        const dataUrl =
           `https://cdn.jsdelivr.net/gh/hwcharlton/geo-data@v1.0.0/packs/${ward.id}/admin/low.topo.json`;
 
-        const response = await fetch(url);
+        const response = await fetch(dataUrl);
 
         if (!response.ok) {
           throw new Error(
@@ -1392,172 +1444,106 @@ async function showMapTab(content) {
 
         const title = document.createElement("h3");
         title.textContent = ward.name;
-        title.style.margin = "0 0 8px";
+        title.style.marginTop = "0";
 
-        const detail = document.createElement("p");
-        detail.textContent = owner
-          ? `占領チーム：${owner.team_name}`
-          : "占領チーム：未所有";
+        const ownerText = document.createElement("p");
 
-        detail.style.margin = "0 0 12px";
-        detail.style.fontWeight = "bold";
-        detail.style.color = owner
-          ? (TEAM_COLORS[owner.team_code] || "#333")
-          : "#666";
+        if (owner) {
+          const teamName =
+            owner.team_name ||
+            TEAM_LABELS[owner.team_code] ||
+            "不明なチーム";
 
-        const pointHeading = document.createElement("strong");
-        pointHeading.textContent = "〈強奪ポイント〉";
+          ownerText.textContent = "現在の所有チーム：" + teamName;
+          ownerText.style.color =
+            TEAM_COLORS[owner.team_code] || "#222";
+          ownerText.style.fontWeight = "bold";
+        } else {
+          ownerText.textContent = "現在の所有チーム：未占領";
+        }
 
-        const pointList = document.createElement("ol");
-pointList.style.paddingLeft = "22px";
-pointList.style.margin = "8px 0 0";
-pointList.style.maxHeight = "250px";
-pointList.style.overflowY = "auto";
-pointList.style.overflowX = "hidden";
-pointList.style.paddingRight = "8px";
+        const pointHeading = document.createElement("h4");
+        pointHeading.textContent = "強奪ポイント";
+
+        popup.append(title, ownerText, pointHeading);
 
         ward.points.forEach(point => {
-          const item = document.createElement("li");
-          item.style.marginBottom = "10px";
-
-          const pointName = document.createElement("strong");
-          pointName.textContent = point[0];
-
-          const access = document.createElement("div");
-          access.textContent = point[1];
-          access.style.fontSize = "12px";
-          access.style.color = "#666";
-
-          item.append(pointName, access);
-
           const candidate = candidateMap.get(
             ward.id + "|" + point[0]
           );
 
-          const button = document.createElement("button");
-          button.className = "claim-point-button";
-          button.textContent = "このポイントで申請";
+          const pointButton = document.createElement("button");
+          pointButton.className = "claim-point-button";
+          pointButton.style.display = "block";
+          pointButton.style.width = "100%";
+          pointButton.style.margin = "6px 0";
+          pointButton.style.padding = "9px";
+          pointButton.style.fontSize = "13px";
 
-          const alreadyOwned =
-            owner && owner.team_code === currentTeamCode;
+          pointButton.textContent =
+            point[0] + "（" + point[1] + "）";
 
-          if (alreadyOwned) {
-            button.textContent = "自チームが所有中";
-            button.disabled = true;
-          } else if (!candidate) {
-            button.textContent = "申請データ未登録";
-            button.disabled = true;
+          if (!candidate) {
+            pointButton.disabled = true;
+            pointButton.textContent += "（申請データ未登録）";
           } else {
-            button.onclick = () => {
+            pointButton.onclick = () => {
               openClaimForm(ward, candidate);
               map.closePopup();
             };
           }
 
-          item.appendChild(button);
-          pointList.appendChild(item);
+          popup.appendChild(pointButton);
         });
 
-        popup.append(
-          title,
-          detail,
-          pointHeading,
-          pointList
-        );
-
         layer.bindPopup(popup);
-        layer.addTo(allLayers);
+        return layer;
       })
     );
 
-    allLayers.addTo(map);
+    let successCount = 0;
 
-    const failed = results.filter(
-      result => result.status === "rejected"
-    );
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        allLayers.addLayer(result.value);
+        successCount++;
+      } else {
+        console.error(
+          activeWards[index].name + "の地図表示エラー：",
+          result.reason
+        );
+      }
+    });
 
-    if (allLayers.getLayers().length > 0) {
-      map.fitBounds(allLayers.getBounds(), {
-        padding: [10, 10]
-      });
+    if (successCount > 0) {
+      allLayers.addTo(map);
+
+      try {
+        map.fitBounds(allLayers.getBounds(), {
+          padding: [10, 10]
+        });
+      } catch (error) {
+        console.error("地図範囲調整エラー：", error);
+      }
     }
 
-    if (failed.length > 0) {
-      status.textContent =
-        `マップを表示しました。一部の区の読み込みに失敗しました（${failed.length}区）。`;
-    } else {
-      status.textContent =
-        "区をタップすると所有チームと強奪ポイントを確認できます。";
-    }
+    status.textContent =
+      successCount + " / " + activeWards.length +
+      " 区の地図を読み込みました。";
 
-    setTimeout(() => map.invalidateSize(), 150);
+    if (successCount === 0) {
+      status.textContent =
+        "地図を読み込めませんでした。ページを再読み込みしてください。";
+    } else if (successCount < activeWards.length) {
+      status.textContent +=
+        " 一部の区の境界データを取得できませんでした。";
+    }
 
   } catch (error) {
-    console.error(error);
-    status.textContent =
-      "マップの読み込みに失敗しました：" + error.message;
+    console.error("マップ取得エラー：", error);
+    status.textContent = "マップ取得エラー：" + error.message;
   }
 }
-
-// ----------------------------------------
-// 申請・認証
-// ----------------------------------------
-
-function formatRemainingTime(expiresAt) {
-  const remaining = Math.max(
-    0,
-    Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000)
-  );
-
-  const minutes = Math.floor(remaining / 60);
-  const seconds = remaining % 60;
-
-  return {
-    remaining,
-    text: minutes + ":" + String(seconds).padStart(2, "0")
-  };
-}
-
-async function createSignedPhotoUrl(path) {
-  if (!path) return null;
-
-  const { data, error } = await supabaseClient
-    .storage
-    .from("claim-photos")
-    .createSignedUrl(path, 300);
-
-  if (error) {
-    console.error("写真URL取得エラー：", error);
-    return null;
-  }
-
-  return data.signedUrl;
-}
-
-async function showClaimPhoto(container, label, path) {
-  const heading = document.createElement("p");
-  heading.textContent = label;
-  heading.style.fontWeight = "bold";
-
-  container.appendChild(heading);
-
-  const url = await createSignedPhotoUrl(path);
-
-  if (!url) {
-    const errorText = document.createElement("p");
-    errorText.textContent = "写真を表示できません。";
-    container.appendChild(errorText);
-    return;
-  }
-
-  const image = document.createElement("img");
-  image.src = url;
-  image.alt = label;
-  image.className = "claim-photo";
-
-  container.appendChild(image);
-}
-
 async function showClaimTab(content) {
   if (claimTimerInterval) {
     clearInterval(claimTimerInterval);
@@ -1711,27 +1697,17 @@ async function showClaimTab(content) {
       continue;
     }
 
-    if (myVote && myVote.data) {
-      const voted = document.createElement("p");
-      voted.textContent =
-        "あなたはすでに「" +
-        (myVote.data === "approve" ? "承認" : "否認") +
-        "」しています。";
-      actionArea.appendChild(voted);
-      continue;
-    }
-
-    if (myVote && typeof myVote.data === "string") {
-      const voted = document.createElement("p");
-      voted.textContent =
-        "あなたはすでに「" +
-        (myVote.data === "approve" ? "承認" : "否認") +
-        "」しています。";
-      actionArea.appendChild(voted);
-      continue;
-    }
-
-    const approveButton = document.createElement("button");
+   if (myVote) {
+  const voted = document.createElement("p");
+  voted.textContent =
+    "あなたはすでに「" +
+    (myVote === "approve" ? "承認" : "否認") +
+    "」しています。";
+  actionArea.appendChild(voted);
+  continue;
+}
+      
+   const approveButton = document.createElement("button");
     approveButton.textContent = "承認する";
 
     const rejectButton = document.createElement("button");
@@ -1839,7 +1815,6 @@ async function showGameTab(tab) {
   message.textContent = "カード機能は次に実装します。";
   content.appendChild(message);
 }
-
 // ----------------------------------------
 // ゲーム画面
 // ----------------------------------------
@@ -1940,6 +1915,7 @@ async function startGame() {
 
   if (error) {
     button.disabled = false;
+        button.disabled = false;
     showMessage("STARTエラー：" + error.message);
     return;
   }
@@ -1966,9 +1942,9 @@ async function restoreParticipation() {
   const { data: participants, error } = await supabaseClient
     .from("participants")
     .select("id, game_id, nickname, team_id, joined_at")
- 　　.eq("auth_user_id", currentUser.id)
-　　.is("left_at", null)
-　　.order("joined_at", { ascending: false });
+    .eq("auth_user_id", currentUser.id)
+    .is("left_at", null)
+    .order("joined_at", { ascending: false });
 
   if (error) {
     showMessage("参加情報取得エラー：" + error.message);
@@ -2097,3 +2073,4 @@ async function initializeApp() {
 }
 
 initializeApp();
+        
