@@ -477,21 +477,33 @@ async function createGame() {
     return;
   }
 
-  const nickname = prompt("参加するニックネームを入力してください。");
+  // 画面のニックネーム欄に入力があればそれを使い、空のときだけ prompt を出す
+  let nickname = document.getElementById("nickname").value.trim();
+  if (!nickname) {
+    const prompted = prompt("参加するニックネームを入力してください。");
+    nickname = prompted ? prompted.trim() : "";
+  }
 
-  if (!nickname || !nickname.trim()) {
+  if (!nickname) {
     showMessage("ニックネームが入力されていません。");
     return;
   }
 
-  const selectedTeam = document.querySelector(
-    'input[name="join-team"]:checked'
-  );
-
+  // チームが選ばれていない場合は赤チームをデフォルトにするか、案内して止める
+  const selectedTeam = document.querySelector('input[name="join-team"]:checked');
   if (!selectedTeam) {
-    showMessage("参加するチームを選択してください。");
+    showMessage("下の「参加するチーム（赤・青・緑・黄）」を選んでからもう一度押してください。");
+    // チーム選択欄へスクロールして分かりやすくする
+    const teamSelect = document.getElementById("team-select");
+    if (teamSelect) {
+      teamSelect.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     return;
   }
+
+  const createBtn = document.getElementById("create-game");
+  createBtn.disabled = true;
+  showMessage("ゲームを作成しています...");
 
   const { data: gameId, error } = await supabaseClient.rpc("create_game", {
     p_title: title,
@@ -499,6 +511,7 @@ async function createGame() {
   });
 
   if (error) {
+    createBtn.disabled = false;
     showMessage("ゲーム作成エラー：" + error.message);
     return;
   }
@@ -506,15 +519,38 @@ async function createGame() {
   const { data: joinData, error: joinError } =
     await supabaseClient.rpc("join_game", {
       p_game_id: gameId,
-      p_nickname: nickname.trim(),
+      p_nickname: nickname,
       p_team_code: selectedTeam.value
     });
 
   if (joinError) {
+    createBtn.disabled = false;
     showMessage("参加エラー：" + joinError.message);
     return;
   }
 
+  joinedGameId = gameId;
+  selectedGameId = gameId;
+  myNickname = joinData.nickname;
+  currentTeamId = joinData.team_id || null;
+
+  updateTopInfo(title, joinData.team_name, joinData.team_code, myNickname);
+
+  hideJoinScreens();
+  document.getElementById("create-section").style.display = "none";
+  document.getElementById("team-settings").style.display = "block";
+  document.getElementById("team-name").value = joinData.team_name;
+
+  document.getElementById("selected-game").textContent = "参加中：" + title;
+  document.getElementById("my-status").textContent =
+    "参加済み：" + myNickname + " ／ " +
+    joinData.team_name + "（" + joinData.team_code + "）";
+
+  await loadMyTeamId();
+
+  showMessage("ゲームを作成し、参加しました！STARTボタンを押してください。");
+  startGameWatcher();
+}
   joinedGameId = gameId;
   selectedGameId = gameId;
   myNickname = joinData.nickname;
@@ -1405,7 +1441,7 @@ async function showMapTab(content) {
 
     const results = await Promise.allSettled(
       activeWards.map(async ward => {
-        const dataUrl =
+  　　　const dataUrl =
           `https://cdn.jsdelivr.net/gh/hwcharlton/geo-data@v1.0.0/packs/${ward.id}/admin/low.topo.json`;
 
         const response = await fetch(dataUrl);
