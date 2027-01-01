@@ -1861,9 +1861,9 @@ async function showMissionTab(content) {
     supabaseClient
       .from("mission_themes")
       .select("id, name, operator_scope, sort_direction"),
-    supabaseClient
+   supabaseClient
       .from("mission_stations")
-      .select("station_id, station_name, operator, line_name")
+      .select("station_id, station_name, operator")
       .order("operator")
       .order("station_name"),
     supabaseClient
