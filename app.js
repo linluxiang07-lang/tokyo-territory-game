@@ -1813,7 +1813,7 @@ async function showClaimTab(content) {
   }, 1000);
 }
 // ----------------------------------------
-// ミッション（テスト用ボタン付き）
+// ミッション（全チーム提出で自動集計＆写真・駅・順位を自動表示）
 // ----------------------------------------
 
 async function showMissionTab(content, forceTestMissionIds = []) {
@@ -1846,12 +1846,12 @@ async function showMissionTab(content, forceTestMissionIds = []) {
     p_game_id: joinedGameId
   });
 
-  // ミッション一覧・テーマ・駅データをまとめて取得
+  // 必要なデータをまとめて取得
   const [
     { data: missions, error: missionError },
     { data: themes, error: themeError },
     { data: stations, error: stationError },
-    { data: mySubs }
+    { data: teams, error: teamError }
   ] = await Promise.all([
     supabaseClient
       .from("game_missions")
@@ -1867,9 +1867,9 @@ async function showMissionTab(content, forceTestMissionIds = []) {
       .order("operator")
       .order("station_name"),
     supabaseClient
-      .from("mission_submissions")
-      .select("id, mission_id, team_id, station_id, submitted_at")
-      .eq("team_id", currentTeamId)
+      .from("teams")
+      .select("id, team_name, team_code")
+      .eq("game_id", joinedGameId)
   ]);
 
   if (missionError) {
@@ -1884,17 +1884,30 @@ async function showMissionTab(content, forceTestMissionIds = []) {
     statusEl.textContent = "駅データ取得エラー：" + stationError.message;
     return;
   }
+  if (teamError) {
+    statusEl.textContent = "チーム取得エラー：" + teamError.message;
+    return;
+  }
 
   if (!missions || missions.length === 0) {
     statusEl.textContent = "ミッションがまだ登録されていません。";
     return;
   }
 
+  const missionIds = missions.map(m => m.id);
+  const { data: allSubs } = await supabaseClient
+    .from("mission_submissions")
+    .select("id, mission_id, team_id, station_id, photo_path, submitted_at")
+    .in("mission_id", missionIds);
+
+  const totalTeamsCount = (teams || []).length;
+
   statusEl.textContent =
-    "開始から30分後に提出開始、さらに3分後に締切・集計されます（今はテストボタンでいつでも試せます）。";
+    "全チームが提出し終わると自動で集計され、各チームの選択した駅・写真・順位が表示されて2位に報酬区が付与されます。";
 
   const themeMap = new Map((themes || []).map(t => [t.id, t]));
-  const subMap = new Map((mySubs || []).map(s => [s.mission_id, s]));
+  const stationMap = new Map((stations || []).map(s => [s.station_id, s]));
+  const teamMap = new Map((teams || []).map(t => [t.id, t]));
   const wardNameMap = {
     katsushika: "葛飾区",
     chiyoda: "千代田区",
@@ -1909,7 +1922,19 @@ async function showMissionTab(content, forceTestMissionIds = []) {
       operator_scope: "all"
     };
 
+    const missionSubs = (allSubs || []).filter(s => s.mission_id === mission.id);
+    const mySub = missionSubs.find(s => s.team_id === currentTeamId);
     const isTestOpen = forceTestMissionIds.includes(mission.id);
+
+    // もし全チーム提出済みなのに未集計なら、ここでも自動集計をかける
+    if (
+      mission.status !== "resolved" &&
+      totalTeamsCount > 0 &&
+      missionSubs.length >= totalTeamsCount
+    ) {
+      await supabaseClient.rpc("resolve_mission", { p_mission_id: mission.id });
+      mission.status = "resolved";
+    }
 
     const card = document.createElement("div");
     card.className = "claim-card";
@@ -1931,7 +1956,8 @@ async function showMissionTab(content, forceTestMissionIds = []) {
     const scopeText = document.createElement("p");
     scopeText.style.fontSize = "13px";
     scopeText.style.color = "#475569";
-    scopeText.textContent = scopeLabel;
+    scopeText.textContent =
+      scopeLabel + " ／ 提出状況：" + missionSubs.length + " / " + totalTeamsCount + "チーム";
 
     const startMs = new Date(mission.starts_at).getTime();
     const submitStartMs = startMs + 30 * 60 * 1000;
@@ -1952,7 +1978,7 @@ async function showMissionTab(content, forceTestMissionIds = []) {
     const updateTimer = () => {
       const now = Date.now();
       if (mission.status === "resolved") {
-        phaseText.textContent = "結果確定済み";
+        phaseText.textContent = "結果確定済み（報酬付与完了）";
         phaseText.style.color = "#16a34a";
         return;
       }
@@ -1988,43 +2014,83 @@ async function showMissionTab(content, forceTestMissionIds = []) {
     updateTimer();
     timerUpdaters.push(updateTimer);
 
-    const mySub = subMap.get(mission.id);
     const now = Date.now();
     const canSubmitNow = (now >= submitStartMs && now < deadlineMs) || isTestOpen;
     const canResolveNow = (now >= deadlineMs) || isTestOpen;
 
     if (mission.status === "resolved") {
-      // 結果表示
-      const resultBtn = document.createElement("button");
-      resultBtn.textContent = "結果を見る";
-      resultBtn.className = "secondary";
+      // 全チーム提出＆集計済み → 結果・駅・写真を最初から自動表示
       const resultBox = document.createElement("div");
+      resultBox.style.marginTop = "10px";
 
-      resultBtn.onclick = async () => {
-        const { data: results, error: resErr } = await supabaseClient
-          .from("mission_results")
-          .select("rank, team_id, result_value")
-          .eq("mission_id", mission.id)
-          .order("rank");
+      const { data: results, error: resErr } = await supabaseClient
+        .from("mission_results")
+        .select("rank, team_id, result_value")
+        .eq("mission_id", mission.id)
+        .order("rank");
 
-        if (resErr) {
-          resultBox.textContent = "結果取得エラー：" + resErr.message;
-          return;
-        }
-        resultBox.innerHTML = "";
-        (results || []).forEach(r => {
-          const row = document.createElement("p");
-          row.textContent =
-            r.rank + "位：チームID " + r.team_id +
-            (r.rank === 2 ? " ★報酬区獲得！" : "");
+      if (resErr) {
+        resultBox.textContent = "結果取得エラー：" + resErr.message;
+      } else {
+        const resultTitle = document.createElement("h4");
+        resultTitle.textContent = "結果発表（各チームの駅・写真・順位）";
+        resultBox.appendChild(resultTitle);
+
+        for (const r of (results || [])) {
+          const team = teamMap.get(r.team_id);
+          const teamName = team ? team.team_name + "（" + team.team_code + "）" : "チームID " + r.team_id;
+          const sub = missionSubs.find(s => s.team_id === r.team_id);
+          const st = sub ? stationMap.get(sub.station_id) : null;
+          const stLabel = st
+            ? "【" + (st.operator === "tokyo_metro" ? "メトロ" : "都営") + "】" + st.station_name
+            : (sub ? sub.station_id : "未提出");
+
+          const item = document.createElement("div");
+          item.style.border = r.rank === 2 ? "2px solid #dc2626" : "1px solid #cbd5e1";
+          item.style.borderRadius = "8px";
+          item.style.padding = "10px";
+          item.style.margin = "8px 0";
+          item.style.background = r.rank === 2 ? "#fef2f2" : "#f8fafc";
+
+          const rankLine = document.createElement("p");
+          rankLine.style.fontWeight = "bold";
+          rankLine.style.margin = "0 0 4px 0";
+          rankLine.textContent =
+            r.rank + "位：" + teamName +
+            (r.rank === 2 ? " ★報酬区（" + (wardNameMap[mission.reward_ward_id] || mission.reward_ward_id) + "）獲得！" : "");
           if (r.rank === 2) {
-            row.style.fontWeight = "bold";
-            row.style.color = "#dc2626";
+            rankLine.style.color = "#dc2626";
           }
-          resultBox.appendChild(row);
-        });
-      };
-      actionArea.append(resultBtn, resultBox);
+
+          const stationLine = document.createElement("p");
+          stationLine.style.margin = "0 0 6px 0";
+          stationLine.textContent = "選択した駅：" + stLabel;
+
+          item.append(rankLine, stationLine);
+
+          if (sub && sub.photo_path) {
+            const { data: signedData } = await supabaseClient.storage
+              .from("claim-photos")
+              .createSignedUrl(sub.photo_path, 3600);
+
+            if (signedData && signedData.signedUrl) {
+              const img = document.createElement("img");
+              img.src = signedData.signedUrl;
+              img.alt = teamName + "の提出写真";
+              img.style.width = "100%";
+              img.style.maxWidth = "320px";
+              img.style.borderRadius = "6px";
+              img.style.display = "block";
+              img.style.marginTop = "6px";
+              item.appendChild(img);
+            }
+          }
+
+          resultBox.appendChild(item);
+        }
+      }
+
+      actionArea.appendChild(resultBox);
     } else {
       // 時間外のときにテスト用ボタンを表示
       if (!isTestOpen && now < submitStartMs) {
@@ -2041,7 +2107,9 @@ async function showMissionTab(content, forceTestMissionIds = []) {
         const done = document.createElement("p");
         done.style.color = "#16a34a";
         done.style.fontWeight = "bold";
-        done.textContent = "自チームは提出済みです（締切後に集計できます）。";
+        done.textContent =
+          "自チームは提出済みです。全チーム（" + totalTeamsCount +
+          "チーム）が提出すると自動で結果が表示され、報酬が付与されます。";
         actionArea.appendChild(done);
       } else if (canSubmitNow) {
         // 提出フォーム（お題の operator_scope で駅を自動絞り込み）
@@ -2111,7 +2179,25 @@ async function showMissionTab(content, forceTestMissionIds = []) {
 
             if (insErr) throw insErr;
 
-            alert("ミッションの提出が完了しました！");
+            // 全チーム提出したかチェックし、揃っていたら自動で集計＆報酬付与
+            const { data: latestSubs } = await supabaseClient
+              .from("mission_submissions")
+              .select("id")
+              .eq("mission_id", mission.id);
+
+            if (totalTeamsCount > 0 && (latestSubs || []).length >= totalTeamsCount) {
+              const { error: resErr } = await supabaseClient.rpc("resolve_mission", {
+                p_mission_id: mission.id
+              });
+              if (resErr) {
+                alert("提出は完了しましたが、自動集計でエラーが発生しました：" + resErr.message);
+              } else {
+                alert("全チームの提出が揃いました！自動集計と報酬付与が完了しました。");
+              }
+            } else {
+              alert("ミッションの提出が完了しました！");
+            }
+
             await showMissionTab(content, forceTestMissionIds);
           } catch (err) {
             alert("提出エラー：" + err.message);
@@ -2123,10 +2209,11 @@ async function showMissionTab(content, forceTestMissionIds = []) {
         actionArea.append(stationLabel, stationSelect, photoLabel, photoInput, submitBtn);
       }
 
-      // 締切後またはテストモード中なら集計ボタンを表示
+      // 締切後またはテストモード中なら手動集計ボタンも保険で表示
       if (canResolveNow) {
         const resolveBtn = document.createElement("button");
-        resolveBtn.textContent = "集計して2位に報酬区を付与する";
+        resolveBtn.textContent = "（手動）集計して2位に報酬区を付与する";
+        resolveBtn.className = "secondary";
         resolveBtn.style.marginTop = "10px";
         resolveBtn.onclick = async () => {
           resolveBtn.disabled = true;
