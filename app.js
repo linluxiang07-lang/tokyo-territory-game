@@ -901,7 +901,7 @@ async function showScoreTab(content) {
   );
 
   const totalText = document.createElement("p");
-  totalText.textContent = "所有されている区の合計：" + total + " / 21区";
+  totalText.textContent = "所有されている区の合計：" + total + " / 23区";
   totalText.style.fontWeight = "bold";
   totalText.style.marginTop = "20px";
 
@@ -1067,16 +1067,11 @@ const activeWards = [
       ["練馬区立向山庭園", "豊島園駅から徒歩6分"]
     ]
    },
-  {
+ {
     id: "chiyoda",
     name: "千代田区",
-    points: [
-      ["国会議事堂", "永田町駅から徒歩1分"],
-      ["神田明神", "御茶ノ水駅から徒歩5分"],
-      ["東京大神宮", "飯田橋駅から徒歩5分"],
-      ["皇居", "大手町駅から徒歩5分"],
-      ["日比谷公園", "日比谷駅から徒歩1分"]
-    ]
+    isMissionWard: true,
+    points: []
   },
   {
     id: "adachi",
@@ -1143,6 +1138,18 @@ const activeWards = [
       ["早稲田大学西早稲田キャンパス", "西早稲田駅から徒歩1分"],
       ["早稲田大学早稲田キャンパス", "早稲田駅から徒歩4分"]
     ]
+  }
+  {
+    id: "katsushika",
+    name: "葛飾区",
+    isMissionWard: true,
+    points: []
+  },
+  {
+    id: "setagaya",
+    name: "世田谷区",
+    isMissionWard: true,
+    points: []
   }
 ];
 
@@ -1477,38 +1484,53 @@ async function showMapTab(content) {
           ownerText.textContent = "現在の所有チーム：未占領";
         }
 
-        const pointHeading = document.createElement("h4");
-        pointHeading.textContent = "強奪ポイント";
+        popup.append(title, ownerText);
 
-        popup.append(title, ownerText, pointHeading);
+        // ミッション報酬の区（千代田・葛飾・世田谷）は強奪スポットを出さない
+        if (ward.isMissionWard) {
+          const notice = document.createElement("p");
+          notice.textContent = "※ミッション報酬の区のため、強奪申請はできません。";
+          notice.style.fontSize = "13px";
+          notice.style.color = "#64748b";
+          notice.style.marginTop = "8px";
+          popup.append(notice);
+        } else {
+        　
+    　　　const pointHeading = document.createElement("h4");
+          pointHeading.textContent = "強奪ポイント";
+          popup.append(pointHeading);
 
-        ward.points.forEach(point => {
-          const candidate = candidateMap.get(
-            ward.id + "|" + point[0]
-          );
+          ward.points.forEach(point => {
+            const candidate = candidateMap.get(
+              ward.id + "|" + point[0]
+            );
 
-          const pointButton = document.createElement("button");
-          pointButton.className = "claim-point-button";
-          pointButton.style.display = "block";
-          pointButton.style.width = "100%";
-          pointButton.style.margin = "6px 0";
-          pointButton.style.padding = "9px";
-          pointButton.style.fontSize = "13px";
+            const pointButton = document.createElement("button");
+            pointButton.className = "claim-point-button";
+            pointButton.style.display = "block";
+            pointButton.style.width = "100%";
+            pointButton.style.margin = "6px 0";
+            pointButton.style.padding = "9px";
+            pointButton.style.fontSize = "13px";
 
-          pointButton.textContent =
-            point[0] + "（" + point[1] + "）";
+            pointButton.textContent =
+              point[0] + "（" + point[1] + "）";
 
-          if (!candidate) {
-            pointButton.disabled = true;
-            pointButton.textContent += "（申請データ未登録）";
-          } else {
-            pointButton.onclick = () => {
-              openClaimForm(ward, candidate);
-              map.closePopup();
-            };
-          }
+            if (!candidate) {
+              pointButton.disabled = true;
+              pointButton.textContent += "（申請データ未登録）";
+            } else {
+              pointButton.onclick = () => {
+                openClaimForm(ward, candidate);
+                map.closePopup();
+              };
+            }
 
-          popup.appendChild(pointButton);
+            popup.appendChild(pointButton);
+          });
+        }
+
+        layer.bindPopup(popup);
         });
 
         layer.bindPopup(popup);
