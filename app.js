@@ -260,13 +260,76 @@ app.innerHTML = `
   <hr>
 
   <section id="join-section">
-    <h3>参加する</h3>
-    <p id="selected-game">ゲームを選択してください。</p>
-    <input id="nickname" maxlength="20" placeholder="ニックネーム">
-    <button id="join-game">このゲームに参加する</button>
-  </section>
+  <h3>参加する</h3>
+  <p id="selected-game">ゲームを選択してください。</p>
 
-  <hr>
+  <input
+    id="nickname"
+    maxlength="20"
+    placeholder="ニックネーム"
+  >
+
+  <p>参加するチームを選択してください。</p>
+
+  <div id="team-select" style="
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 12px 0;
+  ">
+    <label style="
+      padding: 14px;
+      border: 2px solid #dc2626;
+      border-radius: 10px;
+      color: #dc2626;
+      text-align: center;
+      cursor: pointer;
+    ">
+      <input type="radio" name="join-team" value="red">
+      赤チーム
+    </label>
+
+    <label style="
+      padding: 14px;
+      border: 2px solid #2563eb;
+      border-radius: 10px;
+      color: #2563eb;
+      text-align: center;
+      cursor: pointer;
+    ">
+      <input type="radio" name="join-team" value="blue">
+      青チーム
+    </label>
+
+    <label style="
+      padding: 14px;
+      border: 2px solid #16a34a;
+      border-radius: 10px;
+      color: #16a34a;
+      text-align: center;
+      cursor: pointer;
+    ">
+      <input type="radio" name="join-team" value="green">
+      緑チーム
+    </label>
+
+    <label style="
+      padding: 14px;
+      border: 2px solid #eab308;
+      border-radius: 10px;
+      color: #a16207;
+      text-align: center;
+      cursor: pointer;
+    ">
+      <input type="radio" name="join-team" value="yellow">
+      黄チーム
+    </label>
+  </div>
+
+  <button id="join-game">このゲームに参加する</button>
+</section>
+
+<hr>
 
   <section id="start-section">
     <h3>ゲーム開始</h3>
@@ -473,14 +536,24 @@ async function joinGame() {
 
   const nickname = document.getElementById("nickname").value.trim();
 
+  const selectedTeam = document.querySelector(
+    'input[name="join-team"]:checked'
+  );
+
   if (!nickname) {
     showMessage("ニックネームを入力してください。");
     return;
   }
 
+  if (!selectedTeam) {
+    showMessage("参加するチームを選択してください。");
+    return;
+  }
+
   const { data, error } = await supabaseClient.rpc("join_game", {
     p_game_id: selectedGameId,
-    p_nickname: nickname
+    p_nickname: nickname,
+    p_team_code: selectedTeam.value
   });
 
   if (error) {
