@@ -551,28 +551,7 @@ async function createGame() {
   showMessage("ゲームを作成し、参加しました！STARTボタンを押してください。");
   startGameWatcher();
 }
-  joinedGameId = gameId;
-  selectedGameId = gameId;
-  myNickname = joinData.nickname;
-  currentTeamId = joinData.team_id || null;
 
-  updateTopInfo(title, joinData.team_name, joinData.team_code, myNickname);
-
-  hideJoinScreens();
-  document.getElementById("create-section").style.display = "none";
-  document.getElementById("team-settings").style.display = "block";
-  document.getElementById("team-name").value = joinData.team_name;
-
-  document.getElementById("selected-game").textContent = "参加中：" + title;
-  document.getElementById("my-status").textContent =
-    "参加済み：" + myNickname + " ／ " +
-    joinData.team_name + "（" + joinData.team_code + "）";
-
-  await loadMyTeamId();
-
-  showMessage("ゲームを作成し、参加しました！");
-  startGameWatcher();
-}
 
 async function joinGame() {
   if (!selectedGameId) {
