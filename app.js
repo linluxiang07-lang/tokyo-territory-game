@@ -1109,7 +1109,7 @@ function openClaimForm(ward, candidate) {
   const officeInput = document.createElement("input");
   officeInput.type = "file";
   officeInput.accept = "image/jpeg,image/png,image/webp";
-  officeInput.capture = "environment";
+  
 
   const pointLabel = document.createElement("label");
   pointLabel.textContent = "② 強奪ポイントの写真";
@@ -1117,7 +1117,7 @@ function openClaimForm(ward, candidate) {
   const pointInput = document.createElement("input");
   pointInput.type = "file";
   pointInput.accept = "image/jpeg,image/png,image/webp";
-  pointInput.capture = "environment";
+ 
 
   const submit = document.createElement("button");
   submit.textContent = "2枚の写真を提出して申請する";
