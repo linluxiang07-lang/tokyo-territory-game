@@ -1876,8 +1876,12 @@ async function showMissionTab(content) {
     statusEl.textContent = "ミッション取得エラー：" + missionError.message;
     return;
   }
-  if (themeError || stationError) {
-    statusEl.textContent = "データ取得エラーが発生しました。";
+  if (themeError) {
+    statusEl.textContent = "テーマ取得エラー：" + themeError.message;
+    return;
+  }
+  if (stationError) {
+    statusEl.textContent = "駅データ取得エラー：" + stationError.message;
     return;
   }
 
