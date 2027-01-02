@@ -1381,6 +1381,11 @@ async function showMapTab(content) {
       "地図ライブラリを読み込めませんでした。ページを再読み込みしてください。";
     return;
   }
+  const debugInfo = (ownership || [])
+      .filter(i => ["chiyoda", "katsushika", "setagaya"].includes(i.ward_id))
+      .map(i => `${i.ward_id}:${i.team_code}(${i.team_name})`)
+      .join(" / ");
+    status.textContent += " ｜ 3区データ: " + (debugInfo || "なし");
 
   if (!joinedGameId) {
     status.textContent = "ゲームに参加していません。";
