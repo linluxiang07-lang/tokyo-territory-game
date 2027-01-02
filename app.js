@@ -1416,6 +1416,8 @@ async function showMapTab(content) {
     (ownership || []).forEach(item => {
       ownerMap.set(item.ward_id, item);
     });
+    console.log("get_game_map の中身:", ownership);
+    console.log("TEAM_COLORS:", TEAM_COLORS);
 
     const candidateMap = new Map();
 
