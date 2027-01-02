@@ -1577,9 +1577,10 @@ async function showMapTab(content) {
     const debugText = missionWardsData.map(function(item) {
       return item.ward_id + ":" + item.team_code + "(" + item.team_name + ")";
     }).join(" / ");
-
-    status.textContent += " ｜ 3区データ: " + (debugText || "なし");
-
+status.textContent +=
+      " ｜ ID:" + joinedGameId +
+      " ｜ 取得件数:" + (ownership ? ownership.length : 0) +
+      " ｜ 3区データ: " + (debugText || "なし");
     if (successCount === 0) {
       status.textContent =
         "地図を読み込めませんでした。ページを再読み込みしてください。";
