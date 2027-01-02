@@ -1519,8 +1519,8 @@ async function showMapTab(content) {
     const allLayers = L.featureGroup();
 
     const results = await Promise.allSettled(
-      activeWards.map(async ward => {
-  　　　const dataUrl =
+  activeWards.map(async ward => {
+    const dataUrl =
           `https://cdn.jsdelivr.net/gh/hwcharlton/geo-data@v1.0.0/packs/${ward.id}/admin/low.topo.json`;
 
         const response = await fetch(dataUrl);
@@ -2705,15 +2705,19 @@ if (tab === "mission") {
     return;
   }
 
+
   if (tab === "card") {
     await showCardTab(content);
     return;
   }
-------------------------
+}
+
+// ----------------------------------------
 // ゲーム画面
 // ----------------------------------------
 
 function showGameScreen() {
+
   if (gameCheckTimer) {
     clearTimeout(gameCheckTimer);
     gameCheckTimer = null;
