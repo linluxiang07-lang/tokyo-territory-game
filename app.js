@@ -1381,11 +1381,7 @@ async function showMapTab(content) {
       "地図ライブラリを読み込めませんでした。ページを再読み込みしてください。";
     return;
   }
-  const debugInfo = (ownership || [])
-      .filter(i => ["chiyoda", "katsushika", "setagaya"].includes(i.ward_id))
-      .map(i => `${i.ward_id}:${i.team_code}(${i.team_name})`)
-      .join(" / ");
-    status.textContent += " ｜ 3区データ: " + (debugInfo || "なし");
+
 
   if (!joinedGameId) {
     status.textContent = "ゲームに参加していません。";
@@ -1572,6 +1568,17 @@ async function showMapTab(content) {
     status.textContent =
       successCount + " / " + activeWards.length +
       " 区の地図を読み込みました。";
+
+    const missionWardsData = (ownership || []).filter(function(item) {
+      return item.ward_id === "chiyoda" ||
+             item.ward_id === "katsushika" ||
+             item.ward_id === "setagaya";
+    });
+    const debugText = missionWardsData.map(function(item) {
+      return item.ward_id + ":" + item.team_code + "(" + item.team_name + ")";
+    }).join(" / ");
+
+    status.textContent += " ｜ 3区データ: " + (debugText || "なし");
 
     if (successCount === 0) {
       status.textContent =
