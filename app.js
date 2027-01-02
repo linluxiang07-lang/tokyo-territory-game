@@ -227,6 +227,95 @@ style.textContent = `
     border-radius: 6px;
     background: #f1f5f9;
   }
+  #game-screen .card-effect-banner {
+    border: 2px solid #dc2626;
+    background: #fef2f2;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 18px;
+  }
+
+  #game-screen .card-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  #game-screen .game-card-tile {
+    position: relative;
+    border-radius: 14px;
+    padding: 14px;
+    min-height: 145px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: white;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+    overflow: hidden;
+    transition: transform 0.12s ease;
+  }
+
+  #game-screen .game-card-tile.unused {
+    cursor: pointer;
+    /* 位置開示カードの模様（グラデーション＋方眼・レーダー風パターン） */
+    background-color: #0284c7;
+    background-image:
+      radial-gradient(circle at 85% 15%, rgba(255,255,255,0.22) 0, rgba(255,255,255,0.22) 26px, transparent 27px),
+      repeating-linear-gradient(45deg, rgba(255,255,255,0.08) 0, rgba(255,255,255,0.08) 6px, transparent 6px, transparent 14px),
+      linear-gradient(135deg, #0369a1 0%, #0ea5e9 100%);
+  }
+
+  #game-screen .game-card-tile.unused:active {
+    transform: scale(0.97);
+  }
+
+  #game-screen .game-card-tile.active {
+    background: linear-gradient(135deg, #b45309 0%, #f59e0b 100%);
+    border: 2px solid #78350f;
+  }
+
+  #game-screen .game-card-tile.used {
+    background: #e5e7eb;
+    color: #374151;
+    border: 1px solid #cbd5e1;
+    box-shadow: none;
+  }
+
+  #game-screen .game-card-tile .card-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.25);
+    width: fit-content;
+  }
+
+  #game-screen .game-card-tile.used .card-badge {
+    background: #9ca3af;
+    color: white;
+  }
+
+  #game-screen .game-card-tile .card-title {
+    font-size: 16px;
+    font-weight: bold;
+    margin: 8px 0 4px;
+  }
+
+  #game-screen .game-card-tile .card-meta {
+    font-size: 11px;
+    line-height: 1.45;
+    opacity: 0.95;
+  }
+
+  #game-screen .card-modal-panel {
+    border: 2px solid #0284c7;
+    background: #f0f9ff;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 14px 0;
+  }
 `;
 document.head.appendChild(style);
 
@@ -2257,7 +2346,314 @@ async function showMissionTab(content, forceTestMissionIds = []) {
 // ----------------------------------------
 // タブ切り替え
 // ----------------------------------------
+// 今後の獲得型カード4種もここに定義を追加するだけで拡張できます
+const CARD_DEFINITIONS = {
+  location_reveal: {
+    name: "位置開示カード",
+    icon: "📍",
+    shortDesc: "相手チームの現在地を開示（自チームのみ）"
+  }
+};
 
+function formatCardTime(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  return d.toLocaleTimeString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+async function showCardTab(content) {
+  content.innerHTML = `<h2>カード</h2><p>読み込み中...</p>`;
+
+  if (!joinedGameId) {
+    content.innerHTML = "<p>ゲームに参加していません。</p>";
+    return;
+  }
+
+  try {
+    const [
+      { data: tabData, error: tabError },
+      { data: teams, error: teamError }
+    ] = await Promise.all([
+      supabaseClient.rpc("get_card_tab_data", { p_game_id: joinedGameId }),
+      supabaseClient
+        .from("teams")
+        .select("id, name, code")
+        .eq("game_id", joinedGameId)
+        .order("code")
+    ]);
+
+    if (tabError) throw tabError;
+    if (teamError) throw teamError;
+
+    const myCards = tabData.my_cards || [];
+    const incomingEffects = tabData.incoming_effects || [];
+    const otherTeams = (teams || []).filter(t => t.id !== currentTeamId);
+
+    content.innerHTML = `<h2>カード</h2>`;
+
+    // -------------------------------------------------
+    // 1. 上部：今、自チームにかけられているカードの効果
+    // -------------------------------------------------
+    if (incomingEffects.length > 0) {
+      const banner = document.createElement("div");
+      banner.className = "card-effect-banner";
+
+      const bTitle = document.createElement("h3");
+      bTitle.textContent = "⚠️ あなたのチームに発動中のカード効果";
+      bTitle.style.margin = "0 0 8px";
+      bTitle.style.color = "#dc2626";
+      banner.appendChild(bTitle);
+
+      incomingEffects.forEach(eff => {
+        if (eff.kind === "location_request") {
+          const box = document.createElement("div");
+          box.style.background = "white";
+          box.style.borderRadius = "10px";
+          box.style.padding = "12px";
+          box.style.marginTop = "8px";
+          box.style.border = "1px solid #fecaca";
+
+          const desc = document.createElement("p");
+          desc.style.margin = "0 0 8px";
+          desc.innerHTML = `<strong>${eff.sender_team_name}</strong> から <strong>位置開示カード</strong> を使われました（${formatCardTime(eff.created_at)}）。<br><span style="font-size:12px;color:#555;">※回答は ${eff.sender_team_name} にのみ表示されます</span>`;
+
+          const radioWrap = document.createElement("div");
+          radioWrap.innerHTML = `
+            <label style="display:block;margin:6px 0;">
+              <input type="radio" name="train-${eff.request_id}" value="yes" checked style="width:auto;">
+              電車に乗っている
+            </label>
+            <label style="display:block;margin:6px 0;">
+              <input type="radio" name="train-${eff.request_id}" value="no" style="width:auto;">
+              電車に乗っていない
+            </label>
+          `;
+
+          const trainFields = document.createElement("div");
+          trainFields.innerHTML = `
+            <input type="text" id="st-${eff.request_id}" placeholder="最寄り駅（例：新宿駅）">
+            <input type="text" id="ln-${eff.request_id}" placeholder="乗っている路線（例：山手線）">
+            <input type="text" id="tm-${eff.request_id}" placeholder="終着駅（例：池袋駅）">
+          `;
+
+          const spotFields = document.createElement("div");
+          spotFields.style.display = "none";
+          spotFields.innerHTML = `
+            <input type="text" id="sp-${eff.request_id}" placeholder="近くの有名なスポット（例：東京タワー）">
+          `;
+
+          radioWrap.addEventListener("change", () => {
+            const isTrain = box.querySelector(`input[name="train-${eff.request_id}"]:checked`).value === "yes";
+            trainFields.style.display = isTrain ? "block" : "none";
+            spotFields.style.display = isTrain ? "none" : "block";
+          });
+
+          const sendBtn = document.createElement("button");
+          sendBtn.textContent = "位置情報を送信する";
+          sendBtn.style.background = "#dc2626";
+          sendBtn.onclick = async () => {
+            const isTrain = box.querySelector(`input[name="train-${eff.request_id}"]:checked`).value === "yes";
+            const st = document.getElementById(`st-${eff.request_id}`).value.trim();
+            const ln = document.getElementById(`ln-${eff.request_id}`).value.trim();
+            const tm = document.getElementById(`tm-${eff.request_id}`).value.trim();
+            const sp = document.getElementById(`sp-${eff.request_id}`).value.trim();
+
+            if (isTrain && (!st || !ln || !tm)) {
+              alert("最寄り駅・路線・終着駅をすべて入力してください。");
+              return;
+            }
+            if (!isTrain && !sp) {
+              alert("有名なスポットを入力してください。");
+              return;
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.textContent = "送信中...";
+
+            const { error } = await supabaseClient.rpc("answer_location_reveal_card", {
+              p_request_id: eff.request_id,
+              p_is_on_train: isTrain,
+              p_nearest_station: isTrain ? st : null,
+              p_train_line: isTrain ? ln : null,
+              p_terminal_station: isTrain ? tm : null,
+              p_famous_spot: !isTrain ? sp : null
+            });
+
+            if (error) {
+              alert("送信エラー：" + error.message);
+              sendBtn.disabled = false;
+              sendBtn.textContent = "位置情報を送信する";
+              return;
+            }
+
+            alert("送信しました！");
+            await showCardTab(content);
+          };
+
+          box.append(desc, radioWrap, trainFields, spotFields, sendBtn);
+          banner.appendChild(box);
+        }
+      });
+
+      content.appendChild(banner);
+    } else {
+      const noEffect = document.createElement("div");
+      noEffect.className = "status";
+      noEffect.style.fontSize = "13px";
+      noEffect.textContent = "現在、あなたのチームにかけられているカード効果はありません。";
+      content.appendChild(noEffect);
+    }
+
+    // -------------------------------------------------
+    // 2. カード使用パネル（未使用カードをタップした時に表示）
+    // -------------------------------------------------
+    const actionPanel = document.createElement("div");
+    content.appendChild(actionPanel);
+
+    // -------------------------------------------------
+    // 3. 所持カード一覧（模様付きタイル表示）
+    // -------------------------------------------------
+    const unusedCount = myCards.filter(c => c.status === "unused").length;
+    const gridTitle = document.createElement("h3");
+    gridTitle.textContent = `所持カード（未使用 ${unusedCount}枚）`;
+    gridTitle.style.marginBottom = "4px";
+    content.appendChild(gridTitle);
+
+    const gridHint = document.createElement("p");
+    gridHint.textContent = "未使用のカードをタップして効果を発動できます。";
+    gridHint.style.fontSize = "12px";
+    gridHint.style.color = "#666";
+    gridHint.style.margin = "0 0 8px";
+    content.appendChild(gridHint);
+
+    const grid = document.createElement("div");
+    grid.className = "card-grid";
+
+    myCards.forEach(card => {
+      const def = CARD_DEFINITIONS[card.card_type] || {
+        name: card.card_type,
+        icon: "🃏",
+        shortDesc: ""
+      };
+
+      const tile = document.createElement("div");
+      tile.className = `game-card-tile ${card.status}`;
+
+      const badge = document.createElement("span");
+      badge.className = "card-badge";
+      if (card.status === "unused") badge.textContent = "未使用";
+      else if (card.status === "active") badge.textContent = "発動中";
+      else badge.textContent = "使用済み";
+
+      const title = document.createElement("div");
+      title.className = "card-title";
+      title.textContent = `${def.icon} ${def.name}`;
+
+      const meta = document.createElement("div");
+      meta.className = "card-meta";
+
+      if (card.status === "unused") {
+        meta.textContent = def.shortDesc;
+        tile.onclick = () => {
+          actionPanel.innerHTML = "";
+          const panel = document.createElement("div");
+          panel.className = "card-modal-panel";
+
+          const pTitle = document.createElement("h3");
+          pTitle.textContent = `${def.icon} ${def.name} を使用`;
+          pTitle.style.margin = "0 0 8px";
+
+          if (otherTeams.length === 0) {
+            panel.append(pTitle, "対象となる他チームがありません。");
+            actionPanel.appendChild(panel);
+            return;
+          }
+
+          const select = document.createElement("select");
+          select.style.width = "100%";
+          select.style.padding = "10px";
+          select.style.margin = "6px 0";
+          select.style.fontSize = "16px";
+          otherTeams.forEach(t => {
+            const opt = document.createElement("option");
+            opt.value = t.id;
+            opt.textContent = t.name;
+            select.appendChild(opt);
+          });
+
+          const fireBtn = document.createElement("button");
+          fireBtn.textContent = "このカードを消費して発動する";
+          fireBtn.onclick = async () => {
+            const tName = select.options[select.selectedIndex].textContent;
+            if (!confirm(`「${tName}」に ${def.name} を使いますか？`)) return;
+
+            fireBtn.disabled = true;
+            fireBtn.textContent = "発動中...";
+            const { error } = await supabaseClient.rpc("use_location_reveal_card_by_id", {
+              p_card_id: card.id,
+              p_target_team_id: select.value
+            });
+            if (error) {
+              alert("発動エラー：" + error.message);
+              fireBtn.disabled = false;
+              fireBtn.textContent = "このカードを消費して発動する";
+              return;
+            }
+            alert(`${tName} に ${def.name} を発動しました！`);
+            await showCardTab(content);
+          };
+
+          const cancelBtn = document.createElement("button");
+          cancelBtn.textContent = "キャンセル";
+          cancelBtn.className = "secondary";
+          cancelBtn.onclick = () => { actionPanel.innerHTML = ""; };
+
+          panel.append(pTitle, select, fireBtn, cancelBtn);
+          actionPanel.appendChild(panel);
+          panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        };
+      } else if (card.status === "active") {
+        const usedTime = formatCardTime(card.used_at);
+        const expireText = card.expires_at ? `\n期限：${formatCardTime(card.expires_at)}` : "";
+        meta.innerHTML =
+          `対象：<strong>${card.target_team_name || "不明"}</strong><br>` +
+          `使用時刻：${usedTime}${expireText}<br>` +
+          `${card.effect_summary || "効果発動中..."}`;
+      } else {
+        // 使用済み（灰色）— 使用時刻と得た情報を表示
+        const usedTime = formatCardTime(card.used_at);
+        let infoHtml = "";
+        const r = card.result_data;
+        if (r && card.card_type === "location_reveal") {
+          if (r.is_on_train) {
+            infoHtml =
+              `駅：${r.nearest_station}<br>` +
+              `路線：${r.train_line}<br>` +
+              `終着：${r.terminal_station}`;
+          } else {
+            infoHtml = `スポット：${r.famous_spot}`;
+          }
+        } else if (card.effect_summary) {
+          infoHtml = card.effect_summary;
+        }
+        meta.innerHTML =
+          `対象：${card.target_team_name || "-"}（${usedTime}使用）<br>` +
+          `${infoHtml}`;
+      }
+
+      tile.append(badge, title, meta);
+      grid.appendChild(tile);
+    });
+
+    content.appendChild(grid);
+  } catch (err) {
+    content.innerHTML = `<p>カード情報の取得エラー：${err.message}</p>`;
+  }
+}
 async function showGameTab(tab) {
   document.querySelectorAll(
     "#game-screen .bottom-nav button"
@@ -2304,16 +2700,16 @@ async function showGameTab(tab) {
     return;
   }
 
-  if (tab === "mission") {
+if (tab === "mission") {
     await showMissionTab(content);
     return;
   }
 
-  const message = document.createElement("p");
-  message.textContent = "カード機能は次に実装します。";
-  content.appendChild(message);
-}
-// ----------------------------------------
+  if (tab === "card") {
+    await showCardTab(content);
+    return;
+  }
+------------------------
 // ゲーム画面
 // ----------------------------------------
 
