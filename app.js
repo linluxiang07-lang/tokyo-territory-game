@@ -1868,7 +1868,7 @@ async function showMissionTab(content, forceTestMissionIds = []) {
       .order("station_name"),
     supabaseClient
       .from("teams")
-      .select("id, team_name, team_code")
+      .select("*")
       .eq("game_id", joinedGameId)
   ]);
 
@@ -2038,7 +2038,9 @@ async function showMissionTab(content, forceTestMissionIds = []) {
 
         for (const r of (results || [])) {
           const team = teamMap.get(r.team_id);
-          const teamName = team ? team.team_name + "（" + team.team_code + "）" : "チームID " + r.team_id;
+          const rawName = team ? (team.name || team.team_name || team.display_name || "チーム") : "チーム";
+          const rawCode = team && team.team_code ? "（" + team.team_code + "）" : "";
+          const teamName = team ? rawName + rawCode : "チームID " + r.team_id;
           const sub = missionSubs.find(s => s.team_id === r.team_id);
           const st = sub ? stationMap.get(sub.station_id) : null;
           const stLabel = st
